@@ -8,10 +8,19 @@
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowExW, FindWindowW, ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE,
+    FindWindowExW, FindWindowW, IsWindowVisible, ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE,
 };
 
 use crate::platform::wide;
+
+/// 主任务栏当前是否可见。
+pub fn is_visible() -> bool {
+    let class = wide::to_wide("Shell_TrayWnd");
+    match unsafe { FindWindowW(wide::pcwstr(&class), None) } {
+        Ok(hwnd) if !hwnd.is_invalid() => unsafe { IsWindowVisible(hwnd).as_bool() },
+        _ => false,
+    }
+}
 
 /// 隐藏或显示系统任务栏，返回受影响的任务栏数量。
 pub fn set_hidden(hidden: bool) -> usize {
@@ -54,3 +63,4 @@ fn show(hwnd: HWND, hidden: bool) {
         let _ = ShowWindow(hwnd, if hidden { SW_HIDE } else { SW_SHOWNOACTIVATE });
     }
 }
+

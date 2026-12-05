@@ -1,4 +1,4 @@
-﻿//! 应用层：把各个子系统组装成可运行的程序。
+//! 应用层：把各个子系统组装成可运行的程序。
 //!
 //! - [`context`]：保存全局 App 指针，供窗口过程回调；
 //! - [`window_proc`]：唯一的窗口过程函数，把消息转发给 App；
@@ -112,6 +112,8 @@ pub struct App {
     startup_enabled: bool,
     /// 是否由我们隐藏了系统任务栏（退出时恢复）。
     taskbar_hidden: bool,
+    /// 上次检查任务栏可见性的时间。
+    last_taskbar_check: std::time::Instant,
 }
 
 impl App {
@@ -159,6 +161,7 @@ impl App {
             quitting: false,
             startup_enabled: false,
             taskbar_hidden: false,
+            last_taskbar_check: std::time::Instant::now(),
         };
         app.sync_tray();
         app.sync_startup();
@@ -595,6 +598,7 @@ impl App {
                     if !self.settings.general.allow_fullscreen_cover {
                         self.update_fullscreen_guard();
                     }
+                    self.enforce_taskbar_hidden();
                     // Dock 收起时同步收起子 Dock。
                     if self.dock.is_hidden() && self.subdock.is_some() {
                         self.hide_subdock();
@@ -1399,7 +1403,6 @@ impl App {
         }
         self.sync_tray();
         self.sync_startup();
-        self.sync_taskbar();
         self.apply_eye_care();
         self.sync_eye_care_timer();
         self.apply_status_settings();
@@ -1409,6 +1412,9 @@ impl App {
         } else {
             self.update_fullscreen_guard();
         }
+        // 最后再隐藏任务栏，避免 AppBar / 全屏策略把它重新显示出来。
+        self.sync_taskbar();
+        self.enforce_taskbar_hidden();
     }
 
     /// 应用护眼效果（根据暂停状态决定显示/隐藏）。
@@ -1907,6 +1913,21 @@ impl App {
     }
 
     /// 同步系统任务栏的隐藏状态。
+    /// 定时重新隐藏被 Explorer/系统恢复的任务栏。
+    fn enforce_taskbar_hidden(&mut self) {
+        if !self.settings.general.hide_taskbar {
+            return;
+        }
+        if self.last_taskbar_check.elapsed() < std::time::Duration::from_millis(500) {
+            return;
+        }
+        self.last_taskbar_check = std::time::Instant::now();
+        if taskbar::is_visible() {
+            let count = taskbar::set_hidden(true);
+            log::debug(format!("重新隐藏系统任务栏（{count} 个窗口）"));
+        }
+    }
+
     fn sync_taskbar(&mut self) {
         let hidden = self.settings.general.hide_taskbar;
         if hidden == self.taskbar_hidden {
@@ -2105,6 +2126,9 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
+
 
 
 
