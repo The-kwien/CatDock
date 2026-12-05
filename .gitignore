@@ -1,0 +1,12 @@
+# Rust 构建产物
+/target/
+/trayhook/target/
+
+# 本地测试产物
+/probe/
+/_probe/
+*.log
+
+# 编辑器
+.vscode/
+.idea/
