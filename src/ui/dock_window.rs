@@ -118,6 +118,8 @@ pub struct DockWindow {
     arrow_burst_until: Option<Instant>,
     /// 下一次提示箭头弹跳的时间。
     next_arrow_burst: Instant,
+    /// 小猫在展开状态下的水平位置，收起后沿用它避免左右跳动。
+    cat_anchor_x: f32,
     /// 左键点击后的图标弹跳：`(图标下标, 起始时间)`。
     click_bounce: Option<(usize, Instant)>,
     /// 后台缩略图预捕获的轮询游标。
@@ -203,6 +205,7 @@ impl DockWindow {
             last_running_poll: Instant::now(),
             arrow_burst_until: None,
             next_arrow_burst: Instant::now() + std::time::Duration::from_secs(2),
+            cat_anchor_x: 0.0,
             click_bounce: None,
             prefetch_cursor: 0,
             temp_apps: Vec::new(),
@@ -1057,6 +1060,11 @@ impl DockWindow {
         // 小猫在图标之下：先同步位图，再作为可视层传给绘制函数。
         if let Some(cat_size) = self.model.cat {
             self.cat.sync(surface.target(), surface.generation(), cat_size);
+            if self.state.is_revealed() {
+                if let Some(rect) = self.cat_rect_for(&geometry, cat_size) {
+                    self.cat_anchor_x = rect.left;
+                }
+            }
         }
         let cat_layer = if self.cat_visible() {
             self.model
@@ -1337,9 +1345,16 @@ impl DockWindow {
             if !self.settings.appearance.show_cat_when_hidden {
                 return None;
             }
-            // 收起后小猫仍然趴在窗口靠近屏幕边缘的那一侧。
+            // 收起后沿用展开时的水平位置，只把小猫放到屏幕边缘，避免左右跳动。
+            let x = if self.cat_anchor_x > 0.0 {
+                self.cat_anchor_x
+            } else {
+                geometry.client.width - size.width - inset
+            }
+            .clamp(4.0, max_x);
+            // 图片底部还留有少量透明行，向下多放 3px 让身体真正贴住屏幕边缘。
             let y = match self.settings.position.edge {
-                Edge::Bottom => geometry.client.height - size.height,
+                Edge::Bottom => geometry.client.height - size.height + 3.0,
                 Edge::Top => 0.0,
                 _ => return None,
             };
@@ -1818,6 +1833,7 @@ fn normalize_path(path: &str) -> String {
     let without_trailing = trimmed.trim_end_matches(|ch| ch == '\\' || ch == '/');
     without_trailing.replace('/', "\\").to_ascii_lowercase()
 }
+
 
 
 
