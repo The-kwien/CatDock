@@ -1,10 +1,11 @@
-﻿[package]
+[package]
 name = "nxdock"
 version = "1.0.0"
 edition = "2021"
 autobins = false
 description = "Cat Dock - 基于 Rust + windows-rs + Direct2D 的 Windows 桌面 Dock"
-authors = ["Cat Dock"]
+authors = ["kwien"]
+license = "MIT"
 
 [[bin]]
 name = "CatDock"
@@ -59,6 +60,7 @@ panic = "abort"
 strip = "symbols"
 debug = false
 incremental = false
+
 
 
 

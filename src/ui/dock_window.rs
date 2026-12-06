@@ -644,7 +644,11 @@ impl DockWindow {
 
 
         // 1. 自动隐藏时的边缘激活检测。
-        if self.settings.behavior.auto_hide && !self.manual_hidden && !self.state.is_revealed() {
+        if self.settings.behavior.auto_hide
+            && !self.manual_hidden
+            && !self.state.is_revealed()
+            && self.state.reveal.value() <= 0.001
+        {
             let zone = self.settings.behavior.edge_bump_zone * self.icon_scale();
             let activation = self.state.activator.poll(
                 self.settings.position.edge,
@@ -666,6 +670,7 @@ impl DockWindow {
             && self.state.is_revealed()
             && !self.state.cursor_inside
             && self.state.show_hold <= 0.0
+            && !self.cursor_in_edge_zone()
         {
             self.state.hide_timer -= dt;
             if self.state.hide_timer <= 0.0 {
@@ -714,6 +719,24 @@ impl DockWindow {
         }
         self.update_timers();
         events
+    }
+
+    /// 鼠标是否停在屏幕边缘的激活带内。
+    ///
+    /// 鼠标一直放在屏幕底边时，不能因为光标不在面板上就反复隐藏/弹出。
+    fn cursor_in_edge_zone(&self) -> bool {
+        if !self.settings.behavior.auto_hide || !self.settings.behavior.edge_bump {
+            return false;
+        }
+        let zone = self.settings.behavior.edge_bump_zone * self.icon_scale();
+        let cursor = window::cursor_position();
+        let rect = self.monitor.rect;
+        match self.settings.position.edge {
+            Edge::Bottom => cursor.y >= rect.bottom - zone,
+            Edge::Top => cursor.y <= rect.top + zone,
+            Edge::Left => cursor.x <= rect.left + zone,
+            Edge::Right => cursor.x >= rect.right - zone,
+        }
     }
 
     /// 处理鼠标移动。
@@ -1697,6 +1720,7 @@ fn normalize_path(path: &str) -> String {
     let without_trailing = trimmed.trim_end_matches(|ch| ch == '\\' || ch == '/');
     without_trailing.replace('/', "\\").to_ascii_lowercase()
 }
+
 
 
 

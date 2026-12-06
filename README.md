@@ -1,4 +1,4 @@
-# Cat Dock
+﻿# Cat Dock
 
 > 版本 **1.0.0** · 2026-12-06
 
@@ -137,6 +137,11 @@ docs/screenshots/  README 截图
 - 全屏覆盖策略：允许覆盖时注销 AppBar，最大化/全屏窗口可占用整个屏幕；保持最上层时 Dock 会置顶；
 - 修改托盘钩子源码后，运行 `build-trayhook.ps1` 重新生成 DLL。
 
+## 许可证
+
+本项目使用 **MIT License**，见 [LICENSE](LICENSE)。
+
 ## 联系
 
 作者：**kwien** · kwien@foxmail.com
+

@@ -1,4 +1,4 @@
-# Rust 构建产物
+﻿# Rust 构建产物
 /target/
 /trayhook/target/
 
@@ -10,3 +10,7 @@
 # 编辑器
 .vscode/
 .idea/
+
+# 发布包
+/dist/
+
