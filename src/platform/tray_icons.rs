@@ -14,7 +14,7 @@ use windows::Win32::System::Memory::{
     MapViewOfFile, OpenFileMappingW, UnmapViewOfFile, FILE_MAP_READ,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CopyIcon, CreateIconFromResourceEx, GetClassLongPtrW, GetCursorPos, LoadImageW, PostMessageW,
+    CopyIcon, CreateIconFromResourceEx, GetClassLongPtrW, LoadImageW, PostMessageW,
     RegisterWindowMessageW, SendMessageTimeoutW, SendNotifyMessageW, SetForegroundWindow,
     GCLP_HICON, GCLP_HICONSM, HWND_BROADCAST, HICON, ICON_BIG, ICON_SMALL, IMAGE_ICON,
     LR_LOADFROMFILE, SMTO_ABORTIFHUNG, WM_CONTEXTMENU, WM_GETICON, WM_LBUTTONDBLCLK,
@@ -703,9 +703,6 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
         if right {
             // 把图标所属窗口设为前台，托盘菜单才会在点击外部时自动关闭。
             let _ = SetForegroundWindow(icon.hwnd);
-            let mut point = windows::Win32::Foundation::POINT::default();
-            let _ = GetCursorPos(&mut point);
-            let coordinates = ((point.x as u32 & 0xFFFF) | ((point.y as u32 & 0xFFFF) << 16)) as usize;
             let _ = PostMessageW(
                 icon.hwnd,
                 icon.callback,
@@ -721,7 +718,7 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
             let _ = PostMessageW(
                 icon.hwnd,
                 icon.callback,
-                WPARAM(coordinates),
+                WPARAM(icon.uid as usize),
                 LPARAM(WM_CONTEXTMENU as isize),
             );
             true
@@ -835,6 +832,9 @@ fn read_dword(key: HKEY, name: &str) -> Option<u32> {
 /// 保持 `REG_BINARY` 被引用（快照图标未来使用）。
 #[allow(dead_code)]
 const _BINARY: REG_VALUE_TYPE = REG_BINARY;
+
+
+
 
 
 
