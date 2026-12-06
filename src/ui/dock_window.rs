@@ -1,4 +1,4 @@
-//! 主 Dock 窗口。
+﻿//! 主 Dock 窗口。
 //!
 //! 负责：
 //! - 创建分层窗口与绘制表面；
@@ -114,8 +114,10 @@ pub struct DockWindow {
     running_timer: bool,
     /// 上一次运行状态轮询时间。
     last_running_poll: Instant,
-    /// 收起时提示箭头上次重绘的时间（降低隐藏时的重绘频率）。
-    last_arrow_render: Instant,
+    /// 收起时提示箭头本轮弹跳的结束时间。
+    arrow_burst_until: Option<Instant>,
+    /// 下一次提示箭头弹跳的时间。
+    next_arrow_burst: Instant,
     /// 左键点击后的图标弹跳：`(图标下标, 起始时间)`。
     click_bounce: Option<(usize, Instant)>,
     /// 后台缩略图预捕获的轮询游标。
@@ -199,7 +201,8 @@ impl DockWindow {
             running: Vec::new(),
             running_timer: false,
             last_running_poll: Instant::now(),
-            last_arrow_render: Instant::now(),
+            arrow_burst_until: None,
+            next_arrow_burst: Instant::now() + std::time::Duration::from_secs(2),
             click_bounce: None,
             prefetch_cursor: 0,
             temp_apps: Vec::new(),
@@ -709,8 +712,40 @@ impl DockWindow {
         }
 
         // 4. 推进动画。
+        let now = Instant::now();
+        let arrow_visible = self.arrow_enabled() && !self.state.is_revealed();
+        let mut arrow_bursting = false;
+        let mut arrow_burst_ended = false;
+        if arrow_visible {
+            if let Some(until) = self.arrow_burst_until {
+                if now >= until {
+                    self.arrow_burst_until = None;
+                    self.state.arrow_phase = 0.0;
+                    arrow_burst_ended = true;
+                } else {
+                    arrow_bursting = true;
+                }
+            }
+            if !arrow_bursting
+                && self.arrow_burst_until.is_none()
+                && now >= self.next_arrow_burst
+            {
+                // 每隔几秒做一次短暂、顺滑的弹跳，其余时间静止。
+                self.arrow_burst_until = Some(now + std::time::Duration::from_millis(700));
+                self.next_arrow_burst = now + std::time::Duration::from_secs(5);
+                self.state.arrow_phase = 0.0;
+                arrow_bursting = true;
+            }
+        } else {
+            self.arrow_burst_until = None;
+            self.state.arrow_phase = 0.0;
+            self.next_arrow_burst = now + std::time::Duration::from_secs(2);
+        }
+
         self.needs_animation = false;
-        let animating_state = self.state.step(dt, self.arrow_enabled(), self.arrow_speed());
+        let animating_state =
+            self.state
+                .step(dt, self.arrow_enabled() && arrow_bursting, self.arrow_speed());
         self.advance_fx();
         let geometry = self.wave_geometry();
 
@@ -723,16 +758,12 @@ impl DockWindow {
             && !cat_changed
             && self.click_bounce.is_none();
         let render_frame = if arrow_only {
-            // 隐藏时只画边缘提示箭头，大面板不需要 5FPS 重绘。
-            self.last_arrow_render.elapsed() >= std::time::Duration::from_millis(500)
+            arrow_bursting || arrow_burst_ended
         } else {
             animating_state || self.fx_animating || self.active_animating || cat_changed
                 || self.click_bounce.is_some()
         };
         if render_frame {
-            if arrow_only {
-                self.last_arrow_render = Instant::now();
-            }
             self.geometry = geometry;
             self.render(graphics);
         }
@@ -1503,8 +1534,8 @@ impl DockWindow {
         }
         // 完全收起时弹跳箭头仍需要动画，但可以降低帧率。
         if self.arrow_enabled() && !self.state.is_revealed() {
-            // 收起时只保留静态提示箭头，避免为一个大面板持续重绘。
-            return None;
+            // 平时 250ms 醒一次等待下一轮弹跳；弹跳期间用 30FPS 保证顺滑。
+            return Some(if self.arrow_burst_until.is_some() { 33 } else { 250 });
         }
         // 小猫：静止时按剩余时间休眠，眨眼时以较密间隔推进。
         if self.model.cat.is_some() && self.state.is_revealed() {
@@ -1766,6 +1797,8 @@ fn normalize_path(path: &str) -> String {
     let without_trailing = trimmed.trim_end_matches(|ch| ch == '\\' || ch == '/');
     without_trailing.replace('/', "\\").to_ascii_lowercase()
 }
+
+
 
 
 
