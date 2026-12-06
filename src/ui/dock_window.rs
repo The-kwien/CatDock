@@ -1,4 +1,4 @@
-//! 主 Dock 窗口。
+﻿//! 主 Dock 窗口。
 //!
 //! 负责：
 //! - 创建分层窗口与绘制表面；
@@ -930,19 +930,6 @@ impl DockWindow {
                     return vec![UiEvent::ActivateWindow(window.hwnd)];
                 }
             }
-        }
-        // 进程还在、但没有可见窗口：直接走“恢复托盘程序”，不要重新启动。
-        if self.running_alive.get(index).copied().unwrap_or(false)
-            && self
-                .running
-                .get(index)
-                .map(|windows| windows.is_empty())
-                .unwrap_or(true)
-        {
-            self.click_bounce = Some((index, Instant::now()));
-            return vec![UiEvent::RestoreTrayApp {
-                target: item.target.clone(),
-            }];
         }
         self.click_bounce = Some((index, Instant::now()));
         vec![UiEvent::Launch {
@@ -1884,6 +1871,7 @@ fn normalize_path(path: &str) -> String {
     let without_trailing = trimmed.trim_end_matches(|ch| ch == '\\' || ch == '/');
     without_trailing.replace('/', "\\").to_ascii_lowercase()
 }
+
 
 
 
