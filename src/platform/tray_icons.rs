@@ -14,7 +14,7 @@ use windows::Win32::System::Memory::{
     MapViewOfFile, OpenFileMappingW, UnmapViewOfFile, FILE_MAP_READ,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CopyIcon, CreateIconFromResourceEx, GetClassLongPtrW, LoadImageW, PostMessageW,
+    CopyIcon, CreateIconFromResourceEx, GetClassLongPtrW, GetClassNameW, GetCursorPos, LoadImageW, PostMessageW,
     RegisterWindowMessageW, SendMessageTimeoutW, SendNotifyMessageW, SetForegroundWindow,
     GCLP_HICON, GCLP_HICONSM, HWND_BROADCAST, HICON, ICON_BIG, ICON_SMALL, IMAGE_ICON,
     LR_LOADFROMFILE, SMTO_ABORTIFHUNG, WM_CONTEXTMENU, WM_GETICON, WM_LBUTTONDBLCLK,
@@ -715,10 +715,28 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
                 WPARAM(icon.uid as usize),
                 LPARAM(WM_RBUTTONUP as isize),
             );
+            // Electron 托盘把 wParam 当图标 ID；传统程序则把 wParam 当屏幕坐标。
+            // 混用会让 Wallpaper Engine 之类把菜单弹到 (0,0) 附近。
+            let mut class = [0u16; 128];
+            let class_len = GetClassNameW(icon.hwnd, &mut class);
+            let class = wide::from_wide(&class[..class_len.max(0) as usize]);
+            let context_param = if class.contains("Electron_NotifyIconHostWindow")
+                || class.contains("NotifyIcon")
+            {
+                let mut point = windows::Win32::Foundation::POINT::default();
+                let _ = GetCursorPos(&mut point);
+                WPARAM(icon.uid as usize)
+            } else {
+                let mut point = windows::Win32::Foundation::POINT::default();
+                let _ = GetCursorPos(&mut point);
+                let coordinates = ((point.x as u32 & 0xFFFF)
+                    | ((point.y as u32 & 0xFFFF) << 16)) as usize;
+                WPARAM(coordinates)
+            };
             let _ = PostMessageW(
                 icon.hwnd,
                 icon.callback,
-                WPARAM(icon.uid as usize),
+                context_param,
                 LPARAM(WM_CONTEXTMENU as isize),
             );
             true
@@ -832,6 +850,10 @@ fn read_dword(key: HKEY, name: &str) -> Option<u32> {
 /// 保持 `REG_BINARY` 被引用（快照图标未来使用）。
 #[allow(dead_code)]
 const _BINARY: REG_VALUE_TYPE = REG_BINARY;
+
+
+
+
 
 
 
