@@ -55,6 +55,14 @@ use crate::ui::window_list::{WindowListAction, WindowListWindow};
 const WM_MOUSELEAVE: u32 = 0x02A3;
 /// 护眼状态轮询定时器 ID。
 const TIMER_EYE_CARE: usize = 0xE1C;
+
+/// 需要二次确认的电源操作。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PowerAction {
+    Shutdown,
+    Restart,
+    Logoff,
+}
 /// 护眼暂停检测间隔（毫秒）。
 const EYE_CARE_POLL_MS: u32 = 800;
 
@@ -80,6 +88,8 @@ pub struct App {
     confirm: Option<ConfirmWindow>,
     /// 等待确认移除的图标下标。
     confirm_target: Option<usize>,
+    /// 等待确认的电源操作。
+    power_confirm: Option<PowerAction>,
     /// 运行程序的窗口缩略图列表。
     window_list: Option<WindowListWindow>,
     /// 第二状态栏。
@@ -145,6 +155,7 @@ impl App {
             menu: None,
             confirm: None,
             confirm_target: None,
+            power_confirm: None,
             window_list: None,
             status: None,
             tray_notify: None,
@@ -1007,30 +1018,9 @@ impl App {
                     log::error(format!("打开任务管理器失败: {err}"));
                 }
             }
-            UiEvent::Shutdown => {
-                if let Err(err) = std::process::Command::new("shutdown.exe")
-                    .args(["/s", "/t", "0"])
-                    .spawn()
-                {
-                    log::error(format!("关机失败: {err}"));
-                }
-            }
-            UiEvent::Restart => {
-                if let Err(err) = std::process::Command::new("shutdown.exe")
-                    .args(["/r", "/t", "0"])
-                    .spawn()
-                {
-                    log::error(format!("重启失败: {err}"));
-                }
-            }
-            UiEvent::Logoff => {
-                if let Err(err) = std::process::Command::new("shutdown.exe")
-                    .args(["/l"])
-                    .spawn()
-                {
-                    log::error(format!("注销失败: {err}"));
-                }
-            }
+            UiEvent::Shutdown => self.confirm_power(PowerAction::Shutdown),
+            UiEvent::Restart => self.confirm_power(PowerAction::Restart),
+            UiEvent::Logoff => self.confirm_power(PowerAction::Logoff),
             UiEvent::CloseProgram(index) => {
                 for hwnd in self.dock.running_windows(index) {
                     process::close_window(hwnd);
@@ -1824,11 +1814,75 @@ impl App {
         self.confirm_target = Some(index);
     }
 
+    /// 关机 / 重启 / 注销前弹出二次确认。
+    fn confirm_power(&mut self, action: PowerAction) {
+        self.dismiss_confirm();
+        self.confirm_target = None;
+        let suspended = context::suspend();
+        let mut window = self.confirm.take();
+        if window.is_none() {
+            match ConfirmWindow::new(self.dock.hwnd()) {
+                Ok(created) => window = Some(created),
+                Err(err) => {
+                    log::error(format!("创建确认对话框失败: {err}"));
+                }
+            }
+        }
+        let message = match action {
+            PowerAction::Shutdown => crate::core::i18n::tr(
+                &self.settings.theme.language,
+                "确定要关机吗？",
+            )
+            .to_string(),
+            PowerAction::Restart => crate::core::i18n::tr(
+                &self.settings.theme.language,
+                "确定要重启吗？",
+            )
+            .to_string(),
+            PowerAction::Logoff => crate::core::i18n::tr(
+                &self.settings.theme.language,
+                "确定要注销当前用户吗？",
+            )
+            .to_string(),
+        };
+        let mut failure = None;
+        if let Some(win) = window.as_mut() {
+            if let Err(err) =
+                win.show(message, &self.graphics, &Palette::from_settings(&self.settings))
+            {
+                failure = Some(format!("显示确认对话框失败: {err}"));
+            }
+        }
+        context::resume(suspended);
+        if let Some(message) = failure {
+            log::error(message);
+            if let Some(mut win) = window.take() {
+                win.destroy();
+            }
+        }
+        self.confirm = window;
+        self.power_confirm = Some(action);
+    }
+
+    /// 执行已确认的电源操作。
+    fn execute_power(&mut self, action: PowerAction) {
+        let args: &[&str] = match action {
+            PowerAction::Shutdown => &["/s", "/t", "0"],
+            PowerAction::Restart => &["/r", "/t", "0"],
+            PowerAction::Logoff => &["/l"],
+        };
+        if let Err(err) = std::process::Command::new("shutdown.exe").args(args).spawn() {
+            log::error(format!("执行电源操作失败: {err}"));
+        }
+    }
+
     /// 收起确认对话框。
     fn dismiss_confirm(&mut self) {
         if let Some(win) = self.confirm.as_mut() {
             win.dismiss();
         }
+        self.confirm_target = None;
+        self.power_confirm = None;
         self.sync_confirm();
     }
 
@@ -1844,9 +1898,12 @@ impl App {
     /// 确认结果：`true` 执行移除。
     fn finish_confirm(&mut self, confirmed: bool) {
         let target = self.confirm_target.take();
+        let power = self.power_confirm.take();
         self.dismiss_confirm();
         if confirmed {
-            if let Some(index) = target {
+            if let Some(action) = power {
+                self.execute_power(action);
+            } else if let Some(index) = target {
                 self.remove_item_now(index);
             }
         }
@@ -2159,6 +2216,9 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
+
 
 
 

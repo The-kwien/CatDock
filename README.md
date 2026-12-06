@@ -1,4 +1,4 @@
-# Cat Dock
+﻿# Cat Dock
 
 > 版本 **1.0.0** · 2026-12-06
 
@@ -37,7 +37,7 @@ Cat Dock 是一个 Windows 桌面 Dock，使用 **Rust + windows-rs + Direct2D**
 
 ### 开始菜单
 
-- 右键开始菜单：任务管理器、关机、重启、注销。
+- 右键开始菜单：任务管理器、关机、重启、注销；关机/重启/注销均有二次确认。
 
 ### 托盘监听
 
@@ -148,5 +148,6 @@ docs/screenshots/  README 截图
 ## 联系
 
 作者：**kwien** · kwien@foxmail.com
+
 
 

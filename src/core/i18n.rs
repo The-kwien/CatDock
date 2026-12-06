@@ -51,6 +51,9 @@ pub fn tr<'a>(language: &str, text: &'a str) -> &'a str {
         "关机" => "Shut down",
         "重启" => "Restart",
         "注销" => "Sign out",
+        "确定要关机吗？" => "Shut down now?",
+        "确定要重启吗？" => "Restart now?",
+        "确定要注销当前用户吗？" => "Sign out of the current user?",
         "联系作者" => "Author contact",
         "发送邮件" => "Send email",
         "打开邮件客户端联系作者" => "Open your mail client to contact the author",
@@ -413,6 +416,7 @@ pub fn add_to_end(language: &str) -> String {
         "添加到末尾".to_string()
     }
 }
+
 
 
 
