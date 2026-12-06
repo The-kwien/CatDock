@@ -1,4 +1,4 @@
-﻿//! 应用层：把各个子系统组装成可运行的程序。
+//! 应用层：把各个子系统组装成可运行的程序。
 //!
 //! - [`context`]：保存全局 App 指针，供窗口过程回调；
 //! - [`window_proc`]：唯一的窗口过程函数，把消息转发给 App；
@@ -1185,6 +1185,15 @@ impl App {
                         log::info(format!("已激活正在运行的 {name}（pid {pid}）"));
                         return;
                     }
+                    // 窗口关闭到托盘时没有可见窗口，优先模拟点击托盘图标恢复。
+                    if self.restore_tray_app(&exe_path) {
+                        log::info(format!("已通过托盘图标恢复 {name}（pid {pid}）"));
+                        return;
+                    }
+                    if process::activate_hidden_window(pid) {
+                        log::info(format!("已激活隐藏窗口恢复 {name}（pid {pid}）"));
+                        return;
+                    }
                 }
             }
         }
@@ -1197,6 +1206,32 @@ impl App {
         ) {
             log::error(format!("{err}"));
         }
+    }
+
+    /// 找到与目标程序同名的托盘图标并模拟点击，让缩到托盘的程序重新出现。
+    fn restore_tray_app(&self, exe_path: &str) -> bool {
+        let Some(target_name) = std::path::Path::new(exe_path)
+            .file_name()
+            .map(|name| name.to_string_lossy().to_ascii_lowercase())
+        else {
+            return false;
+        };
+        let Some(icon) = self.tray_icons.iter().find(|icon| {
+            std::path::Path::new(&icon.exe_path)
+                .file_name()
+                .map(|name| name.to_string_lossy().to_ascii_lowercase() == target_name)
+                .unwrap_or(false)
+        }) else {
+            return false;
+        };
+        if !tray_icons::invoke(icon, false) {
+            return false;
+        }
+        log::info(format!(
+            "已点击托盘图标恢复 {}（uid {}）",
+            icon.exe_path, icon.uid
+        ));
+        true
     }
 
     /// 处理托盘图标事件。
@@ -2241,6 +2276,7 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
 
 
 

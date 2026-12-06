@@ -1,4 +1,4 @@
-﻿//! 进程查询与窗口激活。
+//! 进程查询与窗口激活。
 //!
 //! 用于「不要启动同一个应用程序的多个会话」：
 //! 启动前按可执行文件名查找是否已有进程在运行，有则把它的主窗口激活到前台。
@@ -18,7 +18,7 @@ use windows::Win32::UI::Shell::{IShellWindows, IWebBrowser2};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
     GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
-    IsWindowVisible, PostMessageW, SetForegroundWindow, ShowWindow, GWL_EXSTYLE, SW_RESTORE,
+    IsWindowVisible, PostMessageW, SetForegroundWindow, ShowWindow, GWL_EXSTYLE, SW_RESTORE, SW_SHOW,
     WM_CLOSE, WS_EX_TOOLWINDOW,
 };
 
@@ -480,6 +480,65 @@ pub fn activate_main_window(process_id: u32) -> bool {
     true
 }
 
+/// 激活指定进程的隐藏主窗口（程序缩到托盘时常见）。
+///
+/// 只接受带标题、非输入法/外壳的内部窗口，避免把隐藏的消息窗口弹出来。
+pub fn activate_hidden_window(process_id: u32) -> bool {
+    struct HiddenSearch {
+        process_id: u32,
+        found: HWND,
+    }
+
+    unsafe extern "system" fn callback(hwnd: HWND, data: LPARAM) -> windows::Win32::Foundation::BOOL {
+        let state = &mut *(data.0 as *mut HiddenSearch);
+        if IsWindowVisible(hwnd).as_bool() {
+            return true.into();
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid != state.process_id {
+            return true.into();
+        }
+        let mut class = [0u16; 128];
+        let len = GetClassNameW(hwnd, &mut class);
+        let class = wide::from_wide(&class[..len.max(0) as usize]);
+        if class.starts_with("IME")
+            || class.starts_with("MSCTF")
+            || class.starts_with("NxDock")
+            || matches!(
+                class.as_str(),
+                "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" | "Progman" | "WorkerW"
+            )
+        {
+            return true.into();
+        }
+        if GetWindowTextLengthW(hwnd) <= 0 {
+            return true.into();
+        }
+        state.found = hwnd;
+        false.into()
+    }
+
+    let mut state = HiddenSearch {
+        process_id,
+        found: HWND::default(),
+    };
+    unsafe {
+        let _ = EnumWindows(
+            Some(callback),
+            LPARAM(&mut state as *mut HiddenSearch as isize),
+        );
+    }
+    if state.found.is_invalid() {
+        return false;
+    }
+    unsafe {
+        let _ = ShowWindow(state.found, SW_SHOW);
+        let _ = SetForegroundWindow(state.found);
+    }
+    true
+}
+
 /// `EnumWindows` 回调的搜索状态。
 struct WindowSearch {
     /// 目标进程 ID。
@@ -534,4 +593,5 @@ pub fn foreground_is_fullscreen() -> bool {
         && rect.right >= full.right as i32 - 2
         && rect.bottom >= full.bottom as i32 - 2
 }
+
 
