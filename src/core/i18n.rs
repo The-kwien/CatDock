@@ -47,6 +47,10 @@ pub fn tr<'a>(language: &str, text: &'a str) -> &'a str {
         "普通" => "Normal",
         "置底" => "Bottom",
         "联系" => "Contact",
+        "任务管理器" => "Task Manager",
+        "关机" => "Shut down",
+        "重启" => "Restart",
+        "注销" => "Sign out",
         "联系作者" => "Author contact",
         "发送邮件" => "Send email",
         "打开邮件客户端联系作者" => "Open your mail client to contact the author",
@@ -409,6 +413,7 @@ pub fn add_to_end(language: &str) -> String {
         "添加到末尾".to_string()
     }
 }
+
 
 
 

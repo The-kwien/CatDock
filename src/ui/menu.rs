@@ -1,4 +1,4 @@
-//! 右键菜单 / 托盘菜单。
+﻿//! 右键菜单 / 托盘菜单。
 //!
 //! 菜单由自绘弹层实现（[`crate::ui::menu_window`]），与设置窗口共用调色板、
 //! 字体与圆角风格；菜单项与业务动作之间通过 [`MenuCommand`] 映射。
@@ -40,6 +40,14 @@ pub enum MenuCommand {
     InsertAppAt(usize),
     /// 清空回收站。
     EmptyRecycleBin,
+    /// 打开任务管理器。
+    TaskManager,
+    /// 关机。
+    Shutdown,
+    /// 重启。
+    Restart,
+    /// 注销当前用户。
+    Logoff,
     /// 关闭某个图标对应的所有窗口。
     CloseProgram(usize),
     /// 把临时图标固定到指定位置（`None` 表示末尾）。
@@ -73,6 +81,10 @@ impl MenuCommand {
             MenuCommand::RemoveItem(index) => UiEvent::RemoveItem(*index),
             MenuCommand::InsertAppAt(index) => UiEvent::AddApplicationAt(*index),
             MenuCommand::EmptyRecycleBin => UiEvent::EmptyRecycleBin,
+            MenuCommand::TaskManager => UiEvent::TaskManager,
+            MenuCommand::Shutdown => UiEvent::Shutdown,
+            MenuCommand::Restart => UiEvent::Restart,
+            MenuCommand::Logoff => UiEvent::Logoff,
             MenuCommand::CloseProgram(index) => UiEvent::CloseProgram(*index),
             MenuCommand::PinTemporary { index, position } => UiEvent::PinTemporary {
                 index: *index,
@@ -148,3 +160,4 @@ impl MenuBuilder {
         self.commands.push(Some(command));
     }
 }
+

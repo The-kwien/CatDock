@@ -49,6 +49,14 @@ pub enum UiEvent {
     ActivateWindow(HWND),
     /// 清空回收站。
     EmptyRecycleBin,
+    /// 打开任务管理器。
+    TaskManager,
+    /// 关机。
+    Shutdown,
+    /// 重启。
+    Restart,
+    /// 注销。
+    Logoff,
     /// 关闭某个图标对应的所有窗口。
     CloseProgram(usize),
     /// 把临时图标固定到指定位置（`None` 表示末尾）。
@@ -137,4 +145,5 @@ pub enum UiEvent {
     /// 联系作者（打开邮件客户端）。
     ContactAuthor,
 }
+
 

@@ -48,7 +48,7 @@ const TIMER_VISIBILITY: usize = 3;
 /// 运行状态（绿点 / 窗口数）轮询定时器 ID。
 const TIMER_RUNNING: usize = 4;
 /// 运行状态轮询间隔（毫秒）。
-const RUNNING_POLL_MS: u32 = 900;
+const RUNNING_POLL_MS: u32 = 1500;
 /// 左键点击图标的弹跳时长（秒）。
 const BOUNCE_SECONDS: f32 = 0.26;
 /// 看门狗检查间隔（毫秒）。
@@ -56,7 +56,7 @@ const VISIBILITY_INTERVAL_MS: u32 = 200;
 /// 窗口类名。
 pub const CLASS_NAME: &str = "NxDockDockMain";
 /// 边缘轮询间隔（毫秒）。
-const POLL_INTERVAL_MS: u32 = 40;
+const POLL_INTERVAL_MS: u32 = 200;
 
 /// 主 Dock 窗口。
 pub struct DockWindow {
@@ -114,6 +114,8 @@ pub struct DockWindow {
     running_timer: bool,
     /// 上一次运行状态轮询时间。
     last_running_poll: Instant,
+    /// 收起时提示箭头上次重绘的时间（降低隐藏时的重绘频率）。
+    last_arrow_render: Instant,
     /// 左键点击后的图标弹跳：`(图标下标, 起始时间)`。
     click_bounce: Option<(usize, Instant)>,
     /// 后台缩略图预捕获的轮询游标。
@@ -197,6 +199,7 @@ impl DockWindow {
             running: Vec::new(),
             running_timer: false,
             last_running_poll: Instant::now(),
+            last_arrow_render: Instant::now(),
             click_bounce: None,
             prefetch_cursor: 0,
             temp_apps: Vec::new(),
@@ -614,7 +617,10 @@ impl DockWindow {
         let mut events = Vec::new();
         let dt = self.clock.tick();
         // 小猫：偶尔眨眼，帧变化时需要重绘。
-        let cat_changed = self.model.cat.is_some() && self.cat.update();
+        // 收起时小猫不可见，也不能继续推进动画/重绘。
+        let cat_changed = self.state.is_revealed()
+            && self.model.cat.is_some()
+            && self.cat.update();
         // 点击弹跳：结束时清除，动画期间持续重绘。
         if let Some((_, start)) = self.click_bounce {
             if start.elapsed().as_secs_f32() >= BOUNCE_SECONDS {
@@ -622,7 +628,9 @@ impl DockWindow {
             }
         }
         // 运行状态（绿点 / 窗口数）按较低频率刷新，避免每帧枚举进程与窗口。
-        if self.last_running_poll.elapsed() >= std::time::Duration::from_millis(RUNNING_POLL_MS as u64)
+        if self.state.is_revealed()
+            && self.last_running_poll.elapsed()
+                >= std::time::Duration::from_millis(RUNNING_POLL_MS as u64)
         {
             self.last_running_poll = Instant::now();
             if self.refresh_running() {
@@ -707,9 +715,24 @@ impl DockWindow {
         let geometry = self.wave_geometry();
 
         // 5. 动画期间持续重绘。
-        if animating_state || self.fx_animating || self.active_animating || cat_changed
-            || self.click_bounce.is_some()
-        {
+        let arrow_only = self.arrow_enabled()
+            && !self.state.is_revealed()
+            && !self.state.reveal.is_animating()
+            && !self.fx_animating
+            && !self.active_animating
+            && !cat_changed
+            && self.click_bounce.is_none();
+        let render_frame = if arrow_only {
+            // 隐藏时只画边缘提示箭头，大面板不需要 5FPS 重绘。
+            self.last_arrow_render.elapsed() >= std::time::Duration::from_millis(500)
+        } else {
+            animating_state || self.fx_animating || self.active_animating || cat_changed
+                || self.click_bounce.is_some()
+        };
+        if render_frame {
+            if arrow_only {
+                self.last_arrow_render = Instant::now();
+            }
             self.geometry = geometry;
             self.render(graphics);
         }
@@ -1006,11 +1029,14 @@ impl DockWindow {
         if let Some(cat_size) = self.model.cat {
             self.cat.sync(surface.target(), surface.generation(), cat_size);
         }
-        let cat_layer = self
-            .model
-            .cat
-            .and_then(|size| self.cat_rect_for(&geometry, size))
-            .and_then(|rect| self.cat.current_bitmap().map(|bitmap| (bitmap, rect)));
+        let cat_layer = if self.state.is_revealed() {
+            self.model
+                .cat
+                .and_then(|size| self.cat_rect_for(&geometry, size))
+                .and_then(|rect| self.cat.current_bitmap().map(|bitmap| (bitmap, rect)))
+        } else {
+            None
+        };
         let visual = DockVisual {
             model: &self.model,
             geometry: &geometry,
@@ -1413,12 +1439,13 @@ impl DockWindow {
         }
 
         // 运行状态轮询：只有普通程序图标才需要。
-        let need_running = self.settings.general.show_temp_apps
+        let need_running = self.state.is_revealed()
+            && (self.settings.general.show_temp_apps
             || self
                 .model
                 .items
                 .iter()
-                .any(|item| matches!(item.kind, ItemKind::Application | ItemKind::Folder));
+                .any(|item| matches!(item.kind, ItemKind::Application | ItemKind::Folder)));
         if need_running && !self.running_timer {
             unsafe {
                 SetTimer(self.hwnd, TIMER_RUNNING, RUNNING_POLL_MS, None);
@@ -1476,7 +1503,8 @@ impl DockWindow {
         }
         // 完全收起时弹跳箭头仍需要动画，但可以降低帧率。
         if self.arrow_enabled() && !self.state.is_revealed() {
-            return Some(33);
+            // 收起时只保留静态提示箭头，避免为一个大面板持续重绘。
+            return None;
         }
         // 小猫：静止时按剩余时间休眠，眨眼时以较密间隔推进。
         if self.model.cat.is_some() && self.state.is_revealed() {
@@ -1516,6 +1544,15 @@ impl DockWindow {
             return Some(builder.build());
         }
         let is_group = self.model.items.get(index)?.is_group();
+        let is_start_menu = self
+            .model
+            .items
+            .get(index)
+            .map(|item| {
+                item.kind == ItemKind::Component
+                    && item.component == crate::dock::item::ComponentKind::StartMenu
+            })
+            .unwrap_or(false);
         let mut builder = MenuBuilder::new();
         if is_group {
             builder.item(self.menu_text("展开子 Dock"), MenuCommand::OpenGroup(index));
@@ -1538,6 +1575,15 @@ impl DockWindow {
                     MenuCommand::LaunchExtra(index),
                 );
             }
+        }
+        // 开始菜单组件：系统电源与任务管理器。
+        if is_start_menu {
+            builder.separator();
+            builder.item(self.menu_text("任务管理器"), MenuCommand::TaskManager);
+            builder.separator();
+            builder.item(self.menu_text("关机"), MenuCommand::Shutdown);
+            builder.item(self.menu_text("重启"), MenuCommand::Restart);
+            builder.item(self.menu_text("注销"), MenuCommand::Logoff);
         }
         // 正在运行：可以直接关闭该程序的所有窗口。
         if self.running.get(index).map(|windows| !windows.is_empty()).unwrap_or(false) {
@@ -1720,6 +1766,14 @@ fn normalize_path(path: &str) -> String {
     let without_trailing = trimmed.trim_end_matches(|ch| ch == '\\' || ch == '/');
     without_trailing.replace('/', "\\").to_ascii_lowercase()
 }
+
+
+
+
+
+
+
+
 
 
 

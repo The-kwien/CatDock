@@ -1,4 +1,4 @@
-//! 第二状态栏：托盘、输入法、网络、音量与时间。
+﻿//! 第二状态栏：托盘、输入法、网络、音量与时间。
 //!
 //! 一个可拖动的分层窗口，默认停在工作区右下角；面板样式与 Dock 一致，
 //! 但不绘制倒影。点击箭头展开托盘图标，点击输入法/网络/音量/时间打开对应设置。
@@ -28,7 +28,7 @@ pub const CLASS_NAME: &str = "NxDockStatusBar";
 /// 定时器 ID。
 const TIMER_ID: usize = 0x5A11;
 /// 刷新间隔（毫秒）。
-const POLL_MS: u32 = 200;
+const POLL_MS: u32 = 500;
 /// 自动隐藏后右下角箭头的大小。
 const ARROW_SIZE: f32 = 26.0;
 /// 箭头距离工作区右下角的边距。
@@ -311,7 +311,7 @@ impl StatusWindow {
     /// 定时刷新：时间、输入法、拖动后的位置。
     pub fn tick(&mut self, graphics: &GraphicsContext, settings: &Settings) -> (bool, bool) {
         if self.collapsed {
-            self.arrow_phase = (self.arrow_phase + 0.12).fract();
+            self.arrow_phase = (self.arrow_phase + 0.25).fract();
             if self.show_arrow {
                 self.render(graphics, settings);
             }
@@ -1173,6 +1173,7 @@ pub fn rect_of(hwnd: HWND) -> Rect {
         rect.bottom as f32,
     )
 }
+
 
 
 

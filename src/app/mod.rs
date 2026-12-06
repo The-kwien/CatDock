@@ -998,6 +998,35 @@ impl App {
                     log::error(format!("清空回收站失败: {err}"));
                 }
             }
+            UiEvent::TaskManager => {
+                if let Err(err) = std::process::Command::new("taskmgr.exe").spawn() {
+                    log::error(format!("打开任务管理器失败: {err}"));
+                }
+            }
+            UiEvent::Shutdown => {
+                if let Err(err) = std::process::Command::new("shutdown.exe")
+                    .args(["/s", "/t", "0"])
+                    .spawn()
+                {
+                    log::error(format!("关机失败: {err}"));
+                }
+            }
+            UiEvent::Restart => {
+                if let Err(err) = std::process::Command::new("shutdown.exe")
+                    .args(["/r", "/t", "0"])
+                    .spawn()
+                {
+                    log::error(format!("重启失败: {err}"));
+                }
+            }
+            UiEvent::Logoff => {
+                if let Err(err) = std::process::Command::new("shutdown.exe")
+                    .args(["/l"])
+                    .spawn()
+                {
+                    log::error(format!("注销失败: {err}"));
+                }
+            }
             UiEvent::CloseProgram(index) => {
                 for hwnd in self.dock.running_windows(index) {
                     process::close_window(hwnd);
@@ -2126,6 +2155,7 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
 
 
 
