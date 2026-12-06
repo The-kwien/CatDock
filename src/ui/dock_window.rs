@@ -1,4 +1,4 @@
-﻿//! 主 Dock 窗口。
+//! 主 Dock 窗口。
 //!
 //! 负责：
 //! - 创建分层窗口与绘制表面；
@@ -344,35 +344,63 @@ impl DockWindow {
 
     /// 把当前可见的临时图标追加到模型末尾（固定图标之后）。
     fn append_temp_items(&mut self) {
-        let permanent = self.permanent_exe_names();
         for temp in &self.temp_items {
-            let Some(name) = std::path::Path::new(&temp.target).file_name() else {
-                continue;
-            };
-            let name = name.to_string_lossy();
-            if permanent.iter().any(|item| item.eq_ignore_ascii_case(&name)) {
+            if self.temp_matches_permanent(&temp.target) {
                 continue;
             }
             self.model.items.push(temp.clone());
         }
     }
 
-    /// 固定图标对应的可执行文件名（小写）。
-    fn permanent_exe_names(&self) -> Vec<String> {
-        let mut names = Vec::new();
+    /// 临时程序是否其实属于已经固定的程序（含 Steam 的 steamwebhelper 这类同目录助手）。
+    fn temp_matches_permanent(&self, temp_path: &str) -> bool {
+        let temp = std::path::Path::new(temp_path);
+        let Some(temp_name) = temp.file_name() else {
+            return false;
+        };
+        let temp_name = temp_name.to_string_lossy().to_ascii_lowercase();
+        let temp_parent = temp
+            .parent()
+            .map(|path| path.to_string_lossy().to_ascii_lowercase());
         for item in &self.settings.items {
-            match item.kind {
-                ItemKind::Application => {
-                    let path = crate::platform::shell::resolve_executable(&item.target);
-                    if let Some(name) = std::path::Path::new(&path).file_name() {
-                        names.push(name.to_string_lossy().to_ascii_lowercase());
+            if item.kind == ItemKind::Folder && temp_name == "explorer.exe" {
+                return true;
+            }
+            if item.kind != ItemKind::Application {
+                continue;
+            }
+            let permanent_path = crate::platform::shell::resolve_executable(&item.target);
+            let permanent = std::path::Path::new(&permanent_path);
+            let Some(permanent_name) = permanent.file_name() else {
+                continue;
+            };
+            let permanent_name = permanent_name.to_string_lossy().to_ascii_lowercase();
+            if permanent_name == temp_name {
+                return true;
+            }
+            let Some(permanent_parent) = permanent.parent() else {
+                continue;
+            };
+            let install_root = permanent_parent.to_string_lossy().to_ascii_lowercase();
+            let in_install_dir = temp_parent
+                .as_ref()
+                .map(|parent| {
+                    let mut root = install_root.clone();
+                    if !root.ends_with('\\') {
+                        root.push('\\');
                     }
-                }
-                ItemKind::Folder => names.push("explorer.exe".to_string()),
-                _ => {}
+                    parent.starts_with(&root)
+                })
+                .unwrap_or(false);
+            let stem = permanent
+                .file_stem()
+                .map(|value| value.to_string_lossy().to_ascii_lowercase())
+                .unwrap_or_default();
+            if in_install_dir && !stem.is_empty() && temp_name.starts_with(&stem) {
+                return true;
             }
         }
-        names
+        false
     }
 
     /// 当前 Dock 在这一屏最多能放多少个图标。
@@ -397,7 +425,6 @@ impl DockWindow {
             return had;
         }
         let detected = process::taskbar_apps();
-        let permanent = self.permanent_exe_names();
         // 保持稳定顺序：先保留仍存在的旧项，再把新程序追加到末尾。
         let mut merged: Vec<process::TaskbarApp> = Vec::new();
         for old in &self.temp_apps {
@@ -409,10 +436,7 @@ impl DockWindow {
             }
         }
         for app in detected {
-            if permanent
-                .iter()
-                .any(|name| name.eq_ignore_ascii_case(&app.name))
-            {
+            if self.temp_matches_permanent(&app.exe_path) {
                 continue;
             }
             if merged
@@ -1877,6 +1901,7 @@ fn normalize_path(path: &str) -> String {
     let without_trailing = trimmed.trim_end_matches(|ch| ch == '\\' || ch == '/');
     without_trailing.replace('/', "\\").to_ascii_lowercase()
 }
+
 
 
 
