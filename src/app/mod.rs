@@ -1,4 +1,4 @@
-﻿//! 应用层：把各个子系统组装成可运行的程序。
+//! 应用层：把各个子系统组装成可运行的程序。
 //!
 //! - [`context`]：保存全局 App 指针，供窗口过程回调；
 //! - [`window_proc`]：唯一的窗口过程函数，把消息转发给 App；
@@ -982,6 +982,7 @@ impl App {
                 }
                 self.hide_subdock();
             }
+            UiEvent::RestoreTrayApp { target } => self.restore_tray_target(&target),
             UiEvent::LaunchExtra {
                 target,
                 args,
@@ -1159,6 +1160,33 @@ impl App {
     }
 
     /// 启动一个目标，并处理「不要多开」逻辑。
+    /// 从“进程仍在运行但没有窗口”的状态恢复程序。
+    fn restore_tray_target(&mut self, target: &str) {
+        let exe_path = crate::platform::shell::resolve_executable(target);
+        let Some(name) = std::path::Path::new(&exe_path)
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+        else {
+            return;
+        };
+        let pids = process::running_pids(&name);
+        for pid in &pids {
+            if process::activate_main_window(*pid) {
+                return;
+            }
+        }
+        if self.restore_tray_app(&exe_path) {
+            return;
+        }
+        for pid in &pids {
+            if process::activate_hidden_window(*pid) {
+                return;
+            }
+        }
+        // 所有恢复路径都失败，才真正重新启动。
+        self.launch_target(target, "", "", false, true, ItemKind::Application, false);
+    }
+
     fn launch_target(
         &mut self,
         target: &str,
@@ -1180,19 +1208,27 @@ impl App {
                 .file_name()
                 .map(|name| name.to_string_lossy().to_string())
             {
-                if let Some(pid) = process::find_running_exe(&name) {
-                    if process::activate_main_window(pid) {
-                        log::info(format!("已激活正在运行的 {name}（pid {pid}）"));
-                        return;
+                let pids = process::running_pids(&name);
+                log::info(format!("检查运行进程 {name}: {:?}", pids));
+                if !pids.is_empty() {
+                    for pid in &pids {
+                        if process::activate_main_window(*pid) {
+                            log::info(format!("已激活正在运行的 {name}（pid {pid}）"));
+                            return;
+                        }
                     }
                     // 窗口关闭到托盘时没有可见窗口，优先模拟点击托盘图标恢复。
                     if self.restore_tray_app(&exe_path) {
+                        let pid = pids.first().copied().unwrap_or(0);
                         log::info(format!("已通过托盘图标恢复 {name}（pid {pid}）"));
                         return;
                     }
-                    if process::activate_hidden_window(pid) {
-                        log::info(format!("已激活隐藏窗口恢复 {name}（pid {pid}）"));
-                        return;
+                    // 托盘图标可能已过期，继续尝试所有进程的隐藏主窗口。
+                    for pid in &pids {
+                        if process::activate_hidden_window(*pid) {
+                            log::info(format!("已激活隐藏窗口恢复 {name}（pid {pid}）"));
+                            return;
+                        }
                     }
                 }
             }
@@ -1216,7 +1252,7 @@ impl App {
         else {
             return false;
         };
-        let Some(icon) = self.tray_icons.iter().find(|icon| {
+        let Some(icon) = self.tray_icons.iter().rev().find(|icon| {
             std::path::Path::new(&icon.exe_path)
                 .file_name()
                 .map(|name| name.to_string_lossy().to_ascii_lowercase() == target_name)
@@ -1224,12 +1260,24 @@ impl App {
         }) else {
             return false;
         };
-        if !tray_icons::invoke_open(icon) {
+        // 程序重启后托盘宿主窗口句柄会变化，优先使用刚扫描到的宿主。
+        let mut target_icon = icon.clone();
+        if let Some(host) = process::running_pids(&target_name)
+            .into_iter()
+            .find_map(process::find_notify_icon_window)
+        {
+            target_icon.hwnd = host;
+        }
+        if !tray_icons::invoke_open(&target_icon) {
+            log::warn(format!(
+                "托盘图标点击失败: {} uid {}",
+                target_icon.exe_path, target_icon.uid
+            ));
             return false;
         }
         log::info(format!(
             "已点击托盘图标恢复 {}（uid {}）",
-            icon.exe_path, icon.uid
+            target_icon.exe_path, target_icon.uid
         ));
         true
     }
@@ -2276,6 +2324,9 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
+
 
 
 

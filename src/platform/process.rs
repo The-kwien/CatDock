@@ -4,7 +4,7 @@
 //! 启动前按可执行文件名查找是否已有进程在运行，有则把它的主窗口激活到前台。
 
 use windows::core::{Interface, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
 use windows::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
@@ -420,28 +420,26 @@ unsafe extern "system" fn collect_windows_callback(
     true.into()
 }
 
-/// 按可执行文件名查找正在运行的进程，返回进程 ID。
-///
-/// `exe_name` 只包含文件名（例如 `Comfy Desktop.exe`），比较不区分大小写，
-/// 并且会跳过当前进程自身。
-pub fn find_running_exe(exe_name: &str) -> Option<u32> {
+/// 按可执行文件名查找所有正在运行的进程 ID。
+pub fn running_pids(exe_name: &str) -> Vec<u32> {
     if exe_name.trim().is_empty() {
-        return None;
+        return Vec::new();
     }
     let own_pid = unsafe { GetCurrentProcessId() };
-    let snapshot: HANDLE = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0).ok()? };
+    let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
+        return Vec::new();
+    };
+    let mut result = Vec::new();
     let mut entry = PROCESSENTRY32W {
         dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32,
         ..Default::default()
     };
-    let mut result = None;
     unsafe {
         if Process32FirstW(snapshot, &mut entry).is_ok() {
             loop {
                 let name = wide::from_wide(&entry.szExeFile);
                 if entry.th32ProcessID != own_pid && name.eq_ignore_ascii_case(exe_name) {
-                    result = Some(entry.th32ProcessID);
-                    break;
+                    result.push(entry.th32ProcessID);
                 }
                 entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
                 if Process32NextW(snapshot, &mut entry).is_err() {
@@ -452,6 +450,48 @@ pub fn find_running_exe(exe_name: &str) -> Option<u32> {
         let _ = CloseHandle(snapshot);
     }
     result
+}
+
+/// 按可执行文件名查找正在运行的进程，返回进程 ID。
+pub fn find_running_exe(exe_name: &str) -> Option<u32> {
+    running_pids(exe_name).into_iter().next()
+}
+
+/// 查找进程的托盘图标宿主窗口（Electron 的 NotifyIcon 宿主等）。
+///
+/// 程序重新启动后托盘图标窗口句柄会变化，旧缓存可能失效；恢复托盘程序前
+/// 用这个函数重新找一次宿主窗口。
+pub fn find_notify_icon_window(process_id: u32) -> Option<HWND> {
+    struct Search {
+        process_id: u32,
+        found: HWND,
+    }
+
+    unsafe extern "system" fn callback(hwnd: HWND, data: LPARAM) -> windows::Win32::Foundation::BOOL {
+        let state = &mut *(data.0 as *mut Search);
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid != state.process_id {
+            return true.into();
+        }
+        let mut class = [0u16; 128];
+        let len = GetClassNameW(hwnd, &mut class);
+        let class = wide::from_wide(&class[..len.max(0) as usize]);
+        if class.contains("NotifyIcon") {
+            state.found = hwnd;
+            return false.into();
+        }
+        true.into()
+    }
+
+    let mut state = Search {
+        process_id,
+        found: HWND::default(),
+    };
+    unsafe {
+        let _ = EnumWindows(Some(callback), LPARAM(&mut state as *mut Search as isize));
+    }
+    (!state.found.is_invalid()).then_some(state.found)
 }
 
 /// 激活指定进程的第一个可见顶层窗口。
@@ -593,5 +633,6 @@ pub fn foreground_is_fullscreen() -> bool {
         && rect.right >= full.right as i32 - 2
         && rect.bottom >= full.bottom as i32 - 2
 }
+
 
 

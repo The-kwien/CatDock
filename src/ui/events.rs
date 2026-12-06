@@ -1,4 +1,4 @@
-﻿//! UI 事件。
+//! UI 事件。
 //!
 //! 窗口层只负责把「用户做了什么」翻译成 [`UiEvent`]，由 [`crate::app::App`] 统一执行。
 //! 这样窗口代码不依赖 App，菜单、设置、子 Dock 之间也不会互相调用，保持单向依赖。
@@ -47,6 +47,11 @@ pub enum UiEvent {
     },
     /// 激活一个已运行程序的窗口。
     ActivateWindow(HWND),
+    /// 进程仍在运行但没有窗口（托盘程序）：恢复窗口。
+    RestoreTrayApp {
+        /// 启动目标。
+        target: String,
+    },
     /// 清空回收站。
     EmptyRecycleBin,
     /// 打开任务管理器。
@@ -145,5 +150,6 @@ pub enum UiEvent {
     /// 联系作者（打开邮件客户端）。
     ContactAuthor,
 }
+
 
 

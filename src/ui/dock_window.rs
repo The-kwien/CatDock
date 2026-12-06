@@ -931,6 +931,19 @@ impl DockWindow {
                 }
             }
         }
+        // 进程还在、但没有可见窗口：直接走“恢复托盘程序”，不要重新启动。
+        if self.running_alive.get(index).copied().unwrap_or(false)
+            && self
+                .running
+                .get(index)
+                .map(|windows| windows.is_empty())
+                .unwrap_or(true)
+        {
+            self.click_bounce = Some((index, Instant::now()));
+            return vec![UiEvent::RestoreTrayApp {
+                target: item.target.clone(),
+            }];
+        }
         self.click_bounce = Some((index, Instant::now()));
         vec![UiEvent::Launch {
             target: item.target.clone(),
