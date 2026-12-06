@@ -48,6 +48,8 @@ pub fn tr<'a>(language: &str, text: &'a str) -> &'a str {
         "置底" => "Bottom",
         "联系" => "Contact",
         "任务管理器" => "Task Manager",
+        "移除项目" => "Remove item",
+        "移除" => "Remove",
         "关机" => "Shut down",
         "重启" => "Restart",
         "注销" => "Sign out",
@@ -416,6 +418,7 @@ pub fn add_to_end(language: &str) -> String {
         "添加到末尾".to_string()
     }
 }
+
 
 
 

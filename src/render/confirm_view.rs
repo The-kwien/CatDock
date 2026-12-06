@@ -1,4 +1,4 @@
-//! 二次确认对话框的布局与绘制。
+﻿//! 二次确认对话框的布局与绘制。
 //!
 //! 与设置窗口 / 右键菜单使用同一套调色板、字体与圆角风格。
 
@@ -73,8 +73,12 @@ pub fn layout(origin: Point, size: Size, scale: f32) -> ConfirmLayout {
 
 /// 绘制输入。
 pub struct ConfirmVisual<'a> {
+    /// 标题。
+    pub title: &'a str,
     /// 正文（可包含换行）。
     pub message: &'a str,
+    /// 确认按钮文字。
+    pub confirm_label: &'a str,
     /// 调色板。
     pub palette: &'a Palette,
     /// 悬停的按钮：0 = 取消，1 = 确认。
@@ -104,7 +108,7 @@ pub fn draw(
     painter.stroke_rounded(outer, s(14.0), palette.border, 1.0);
 
     painter.text(
-        "移除项目",
+        visual.title,
         &formats.title,
         layout.title,
         palette.text,
@@ -132,7 +136,7 @@ pub fn draw(
         formats,
         visual,
         layout.confirm,
-        "移除",
+        visual.confirm_label,
         1,
         true,
     );
@@ -176,3 +180,4 @@ fn draw_button(
         TextAlign::Center,
     );
 }
+

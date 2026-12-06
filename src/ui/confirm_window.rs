@@ -1,4 +1,4 @@
-//! 二次确认对话框（非模态）。
+﻿//! 二次确认对话框（非模态）。
 //!
 //! 与右键菜单一样是普通的分层窗口，消息交给主消息循环，Dock 动画不会被冻结。
 
@@ -30,8 +30,12 @@ pub struct ConfirmWindow {
     scale: f32,
     /// 文本格式。
     formats: Option<ScaledFormats>,
+    /// 标题。
+    title: String,
     /// 正文。
     message: String,
+    /// 确认按钮文字。
+    confirm_label: String,
     /// 悬停的按钮：0 = 取消，1 = 确认。
     hover: Option<usize>,
     /// 是否打开。
@@ -64,7 +68,9 @@ impl ConfirmWindow {
             dpi: dpi_value,
             scale,
             formats: None,
+            title: String::new(),
             message: String::new(),
+            confirm_label: String::new(),
             hover: None,
             open: false,
         })
@@ -83,7 +89,9 @@ impl ConfirmWindow {
     /// 显示对话框。
     pub fn show(
         &mut self,
+        title: String,
         message: String,
+        confirm_label: String,
         graphics: &GraphicsContext,
         palette: &Palette,
     ) -> AppResult<()> {
@@ -101,7 +109,9 @@ impl ConfirmWindow {
             window_size.height,
         );
         self.formats = Some(ScaledFormats::new(graphics, self.scale));
+        self.title = title;
         self.message = message;
+        self.confirm_label = confirm_label;
         self.hover = None;
         self.open = true;
         if let Some(surface) = self.surface.as_mut() {
@@ -155,7 +165,9 @@ impl ConfirmWindow {
         }
         let painter = Painter::new(surface.target(), graphics.dwrite());
         let visual = confirm_view::ConfirmVisual {
+            title: &self.title,
             message: &self.message,
+            confirm_label: &self.confirm_label,
             palette,
             hover: self.hover,
             scale: self.scale,
@@ -240,3 +252,4 @@ impl ConfirmWindow {
         confirm_view::layout(Point::new(margin, margin), panel, self.scale)
     }
 }
+

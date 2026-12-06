@@ -1,4 +1,4 @@
-//! 应用层：把各个子系统组装成可运行的程序。
+﻿//! 应用层：把各个子系统组装成可运行的程序。
 //!
 //! - [`context`]：保存全局 App 指针，供窗口过程回调；
 //! - [`window_proc`]：唯一的窗口过程函数，把消息转发给 App；
@@ -1797,9 +1797,16 @@ impl App {
         let mut failure = None;
         if let Some(win) = window.as_mut() {
             let message = format!("确定要从 Dock 移除\n「{label}」吗？");
-            if let Err(err) =
-                win.show(message, &self.graphics, &Palette::from_settings(&self.settings))
-            {
+            let title = crate::core::i18n::tr(&self.settings.theme.language, "移除项目").to_string();
+            let confirm_label =
+                crate::core::i18n::tr(&self.settings.theme.language, "移除").to_string();
+            if let Err(err) = win.show(
+                title,
+                message,
+                confirm_label,
+                &self.graphics,
+                &Palette::from_settings(&self.settings),
+            ) {
                 failure = Some(format!("显示确认对话框失败: {err}"));
             }
         }
@@ -1845,11 +1852,23 @@ impl App {
             )
             .to_string(),
         };
+        let (title_key, confirm_key) = match action {
+            PowerAction::Shutdown => ("关机", "关机"),
+            PowerAction::Restart => ("重启", "重启"),
+            PowerAction::Logoff => ("注销", "注销"),
+        };
+        let title = crate::core::i18n::tr(&self.settings.theme.language, title_key).to_string();
+        let confirm_label =
+            crate::core::i18n::tr(&self.settings.theme.language, confirm_key).to_string();
         let mut failure = None;
         if let Some(win) = window.as_mut() {
-            if let Err(err) =
-                win.show(message, &self.graphics, &Palette::from_settings(&self.settings))
-            {
+            if let Err(err) = win.show(
+                title,
+                message,
+                confirm_label,
+                &self.graphics,
+                &Palette::from_settings(&self.settings),
+            ) {
                 failure = Some(format!("显示确认对话框失败: {err}"));
             }
         }
@@ -2216,6 +2235,8 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
 
 
 
