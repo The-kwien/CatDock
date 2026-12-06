@@ -999,7 +999,11 @@ impl App {
                 }
             }
             UiEvent::TaskManager => {
-                if let Err(err) = std::process::Command::new("taskmgr.exe").spawn() {
+                // Windows 11 的 taskmgr.exe 清单要求管理员权限，直接 CreateProcess
+                // 会返回 740（需要提升）；改走 ShellExecute 的 runas，让系统弹 UAC。
+                if let Err(err) =
+                    crate::platform::shell::launch("taskmgr.exe", "", "", true, false)
+                {
                     log::error(format!("打开任务管理器失败: {err}"));
                 }
             }
