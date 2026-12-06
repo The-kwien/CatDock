@@ -1,5 +1,5 @@
 {
-    "version":  2,
+    "version":  3,
     "position":  {
                      "edge":  "Bottom",
                      "monitor":  0,
@@ -10,7 +10,7 @@
                  },
     "behavior":  {
                      "auto_hide":  true,
-                     "hide_delay":  0.6,
+                     "hide_delay":  2,
                      "show_delay":  0.2,
                      "edge_bump":  true,
                      "edge_bump_zone":  4.0,

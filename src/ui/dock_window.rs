@@ -96,6 +96,8 @@ pub struct DockWindow {
     manual_hidden: bool,
     /// 全屏程序期间强制保持 Dock 可见（不允许覆盖时）。
     fullscreen_hold: bool,
+    /// 右键菜单是否打开（打开时禁止自动隐藏）。
+    menu_open: bool,
     /// 上一帧后是否还有动画未结束。
     fx_animating: bool,
     /// 是否需要重绘。
@@ -110,6 +112,8 @@ pub struct DockWindow {
     insert_preview: Option<usize>,
     /// 每个图标当前匹配到的运行窗口（用于绿点、数量角标与缩略图）。
     running: Vec<Vec<process::WindowInfo>>,
+    /// 每个图标对应的进程是否仍存活（即使没有可见窗口，例如收进托盘）。
+    running_alive: Vec<bool>,
     /// 运行状态轮询定时器是否在运行。
     running_timer: bool,
     /// 上一次运行状态轮询时间。
@@ -194,6 +198,7 @@ impl DockWindow {
             mouse_tracked: false,
             manual_hidden: false,
             fullscreen_hold: false,
+            menu_open: false,
             fx_animating: false,
             dirty: true,
             corner_radius: 0.0,
@@ -201,6 +206,7 @@ impl DockWindow {
             subdock_shown_for: None,
             insert_preview: None,
             running: Vec::new(),
+            running_alive: Vec::new(),
             running_timer: false,
             last_running_poll: Instant::now(),
             arrow_burst_until: None,
@@ -300,6 +306,14 @@ impl DockWindow {
         }
         self.dirty = true;
         self.render(graphics);
+    }
+
+    /// 右键菜单打开期间暂停自动隐藏；关闭后重新开始计时。
+    pub fn set_menu_open(&mut self, open: bool) {
+        self.menu_open = open;
+        if !open {
+            self.state.hide_timer = self.settings.behavior.hide_delay;
+        }
     }
 
     /// 子 Dock 关闭后调用，允许同一分组再次触发。
@@ -539,15 +553,18 @@ impl DockWindow {
 
         let mut new_running: Vec<Vec<process::WindowInfo>> =
             Vec::with_capacity(self.model.items.len());
+        let mut new_alive: Vec<bool> = Vec::with_capacity(self.model.items.len());
         for (index, item) in self.model.items.iter().enumerate() {
             match item.kind {
                 ItemKind::Application => {
-                    let list = keys
-                        .get(index)
-                        .and_then(|key| key.as_deref())
-                        .map(windows_for)
-                        .unwrap_or_default();
+                    let key = keys.get(index).and_then(|key| key.as_deref());
+                    let list = key.map(windows_for).unwrap_or_default();
+                    let alive = key
+                        .and_then(|name| pids_by_name.get(name))
+                        .map(|pids| !pids.is_empty())
+                        .unwrap_or(false);
                     new_running.push(list);
+                    new_alive.push(alive);
                 }
                 ItemKind::Folder => {
                     let mut list = windows_for("explorer.exe");
@@ -560,21 +577,32 @@ impl DockWindow {
                                 .unwrap_or(false)
                         });
                     }
+                    new_alive.push(!list.is_empty());
                     new_running.push(list);
                 }
-                _ => new_running.push(Vec::new()),
+                _ => {
+                    new_running.push(Vec::new());
+                    new_alive.push(false);
+                }
             }
         }
 
         let changed = self.running.len() != new_running.len()
+            || self.running_alive.len() != new_alive.len()
             || self.running.iter().zip(&new_running).any(|(old, new)| {
                 old.len() != new.len()
                     || old
                         .iter()
                         .zip(new)
                         .any(|(left, right)| left.hwnd != right.hwnd)
-            });
+            })
+            || self
+                .running_alive
+                .iter()
+                .zip(&new_alive)
+                .any(|(old, new)| old != new);
         self.running = new_running;
+        self.running_alive = new_alive;
         // 轮询时顺便捕获一个窗口的可见画面；最小化后缩略图仍能显示最后一帧。
         let all_windows: Vec<HWND> = self
             .running
@@ -679,6 +707,7 @@ impl DockWindow {
         if self.settings.behavior.auto_hide
             && !self.manual_hidden
             && !self.fullscreen_hold
+            && !self.menu_open
             && self.state.is_revealed()
             && !self.state.cursor_inside
             && self.state.show_hold <= 0.0
@@ -1048,10 +1077,19 @@ impl DockWindow {
         let running_counts: Vec<usize> = if self.settings.general.show_running_dots {
             (0..self.model.items.len())
                 .map(|index| {
-                    self.running
+                    let window_count = self
+                        .running
                         .get(index)
                         .map(|windows| windows.len())
-                        .unwrap_or(0)
+                        .unwrap_or(0);
+                    if window_count > 0 {
+                        window_count
+                    } else if self.running_alive.get(index).copied().unwrap_or(false) {
+                        // 窗口关了但进程还在托盘里：至少显示一个运行标记。
+                        1
+                    } else {
+                        0
+                    }
                 })
                 .collect()
         } else {
@@ -1833,6 +1871,8 @@ fn normalize_path(path: &str) -> String {
     let without_trailing = trimmed.trim_end_matches(|ch| ch == '\\' || ch == '/');
     without_trailing.replace('/', "\\").to_ascii_lowercase()
 }
+
+
 
 
 

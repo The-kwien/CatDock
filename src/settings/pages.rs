@@ -207,7 +207,11 @@ pub fn build_page(id: PageId) -> Page {
             vec![
                 section("自动隐藏"),
                 toggle("启用自动隐藏", "鼠标离开后 Dock 自动滑出屏幕", BoolField::AutoHide),
-                slider("隐藏延迟", "鼠标离开后等待多久开始隐藏", FloatField::HideDelay),
+                slider(
+                    "隐藏延迟（默认 2 秒）",
+                    "鼠标离开 Dock 后等待多久才隐藏",
+                    FloatField::HideDelay,
+                ),
                 toggle(
                     "显示提示箭头",
                     "自动隐藏时在屏幕边缘显示提示箭头",
@@ -521,6 +525,7 @@ pub fn build_page(id: PageId) -> Page {
         rows,
     }
 }
+
 
 
 

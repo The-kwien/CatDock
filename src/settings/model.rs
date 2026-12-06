@@ -26,7 +26,7 @@ use crate::platform::shell;
 /// 版本历史：
 /// - v1：初始版本；
 /// - v2：悬停只保留放大镜（默认关闭图标发光），移除运行指示点。
-pub const SETTINGS_VERSION: u32 = 2;
+pub const SETTINGS_VERSION: u32 = 3;
 
 /// 根设置对象。
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -86,6 +86,10 @@ impl Settings {
         if self.version < 2 {
             // v2 起悬停只保留放大镜效果：关闭旧配置里默认开启的图标发光。
             self.effects.glow = false;
+        }
+        if self.version < 3 && (self.behavior.hide_delay - 0.6).abs() < 0.001 {
+            // v3 起自动隐藏延迟默认 2 秒；旧默认值 0.6 秒迁移过来。
+            self.behavior.hide_delay = 2.0;
         }
         self.version = SETTINGS_VERSION;
     }
@@ -257,7 +261,7 @@ impl Default for BehaviorSettings {
     fn default() -> Self {
         Self {
             auto_hide: false,
-            hide_delay: 0.6,
+            hide_delay: 2.0,
             show_delay: 0.2,
             edge_bump: true,
             edge_bump_zone: 4.0,
@@ -809,6 +813,8 @@ mod tests {
         );
     }
 }
+
+
 
 
 

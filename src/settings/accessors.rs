@@ -505,7 +505,7 @@ impl FloatField {
             FloatField::Offset => (-200.0, 200.0, 5.0),
             FloatField::EdgeMargin => (0.0, 60.0, 2.0),
             FloatField::Thickness => (40.0, 240.0, 2.0),
-            FloatField::HideDelay => (0.0, 3.0, 0.1),
+            FloatField::HideDelay => (0.0, 5.0, 0.1),
             FloatField::BumpZone => (1.0, 24.0, 1.0),
             FloatField::SubdockDelay => (0.0, 1.5, 0.05),
             FloatField::IconSize => (24.0, 96.0, 2.0),
@@ -745,6 +745,7 @@ pub enum ActionField {
     /// 联系作者。
     ContactAuthor,
 }
+
 
 
 

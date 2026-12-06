@@ -1,4 +1,4 @@
-﻿//! 应用层：把各个子系统组装成可运行的程序。
+//! 应用层：把各个子系统组装成可运行的程序。
 //!
 //! - [`context`]：保存全局 App 指针，供窗口过程回调；
 //! - [`window_proc`]：唯一的窗口过程函数，把消息转发给 App；
@@ -2094,6 +2094,7 @@ impl App {
             }
         }
         context::resume(suspended);
+        let shown = failure.is_none() && window.is_some();
         if let Some(message) = failure {
             log::error(message);
             if let Some(mut win) = window.take() {
@@ -2101,6 +2102,7 @@ impl App {
             }
         }
         self.menu = window;
+        self.dock.set_menu_open(shown);
     }
 
     /// 收起右键菜单。
@@ -2109,6 +2111,7 @@ impl App {
             menu.dismiss();
         }
         self.sync_menu();
+        self.dock.set_menu_open(false);
     }
 
     /// 让菜单窗口的可见性与状态保持一致（隐藏时会同步派发消息）。
