@@ -1171,20 +1171,25 @@ impl App {
     ) {
         let command_mode = kind == ItemKind::Command;
         // 与在资源管理器里双击 exe 完全一样：让 Explorer 去启动它。
-        // 对单实例托盘程序，这会触发已有实例把隐藏窗口重新显示出来。
-        if !force_new && !command_mode && kind == ItemKind::Application {
+        // 部分 Electron 程序用 ShellExecute 直接启动会失败/只起后台进程，
+        // 但由 Explorer 打开时能正常显示窗口。
+        if !force_new
+            && !command_mode
+            && kind == ItemKind::Application
+            && args.trim().is_empty()
+            && !run_as_admin
+        {
             let exe_path = crate::platform::shell::resolve_executable(target);
             if let Some(name) = std::path::Path::new(&exe_path)
                 .file_name()
                 .map(|name| name.to_string_lossy().to_string())
             {
-                if !process::running_pids(&name).is_empty()
-                    && std::process::Command::new("explorer.exe")
-                        .arg(&exe_path)
-                        .spawn()
-                        .is_ok()
+                if std::process::Command::new("explorer.exe")
+                    .arg(&exe_path)
+                    .spawn()
+                    .is_ok()
                 {
-                    log::info(format!("已通过 Explorer 重新打开 {name}"));
+                    log::info(format!("已通过 Explorer 启动 {name}"));
                     return;
                 }
             }
@@ -2242,6 +2247,7 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
 
 
 
