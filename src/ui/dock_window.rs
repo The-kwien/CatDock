@@ -918,14 +918,20 @@ impl DockWindow {
         // 已运行的普通程序 / 文件夹：多个窗口时先弹出缩略图让用户选择；只有一个窗口直接激活。
         if matches!(item.kind, ItemKind::Application | ItemKind::Folder) {
             if let Some(windows) = self.running.get(index) {
-                if windows.len() > 1 {
+                // 过滤掉已经隐藏到托盘的旧窗口；否则会“激活”一个看不见的窗口，
+                // 既不恢复程序，也不会继续走启动逻辑。
+                let visible: Vec<_> = windows
+                    .iter()
+                    .filter(|window| window::is_visible(window.hwnd))
+                    .collect();
+                if visible.len() > 1 {
                     self.click_bounce = Some((index, Instant::now()));
                     return vec![UiEvent::ShowWindowList {
                         index,
-                        windows: windows.iter().map(|window| window.hwnd).collect(),
+                        windows: visible.iter().map(|window| window.hwnd).collect(),
                     }];
                 }
-                if let Some(window) = windows.first() {
+                if let Some(window) = visible.first() {
                     self.click_bounce = Some((index, Instant::now()));
                     return vec![UiEvent::ActivateWindow(window.hwnd)];
                 }
@@ -1871,6 +1877,7 @@ fn normalize_path(path: &str) -> String {
     let without_trailing = trimmed.trim_end_matches(|ch| ch == '\\' || ch == '/');
     without_trailing.replace('/', "\\").to_ascii_lowercase()
 }
+
 
 
 

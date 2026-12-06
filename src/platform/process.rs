@@ -176,7 +176,7 @@ unsafe extern "system" fn collect_all_windows_callback(
     if ex_style & WS_EX_TOOLWINDOW.0 != 0 {
         return true.into();
     }
-    if crate::platform::dwm::is_cloaked(hwnd) {
+    if crate::platform::dwm::is_cloaked(hwnd) || is_helper_window(hwnd) {
         return true.into();
     }
     let length = GetWindowTextLengthW(hwnd);
@@ -359,6 +359,10 @@ pub fn activate_window(hwnd: HWND) -> bool {
         return false;
     }
     unsafe {
+        if !IsWindowVisible(hwnd).as_bool() {
+            // 窗口被程序隐藏到托盘后，running 列表可能还保留旧句柄。
+            let _ = ShowWindow(hwnd, SW_SHOW);
+        }
         if IsIconic(hwnd).as_bool() {
             let _ = ShowWindow(hwnd, SW_RESTORE);
         }
@@ -376,6 +380,27 @@ pub fn close_window(hwnd: HWND) {
     }
 }
 
+/// 判断窗口是否只是托盘/输入法/覆盖层等小工具窗口，不应作为“主窗口”。
+fn is_helper_window(hwnd: HWND) -> bool {
+    let length = unsafe { GetWindowTextLengthW(hwnd) };
+    if length > 0 {
+        let mut buffer = vec![0u16; length as usize + 1];
+        let copied = unsafe { GetWindowTextW(hwnd, &mut buffer) };
+        let title = String::from_utf16_lossy(&buffer[..copied.max(0) as usize]);
+        if title.eq_ignore_ascii_case("Mode Indicator") {
+            return true;
+        }
+    }
+    let mut rect = windows::Win32::Foundation::RECT::default();
+    if unsafe { GetWindowRect(hwnd, &mut rect) }.is_ok() {
+        let width = rect.right - rect.left;
+        let height = rect.bottom - rect.top;
+        if width < 120 || height < 80 {
+            return true;
+        }
+    }
+    false
+}
 /// 窗口收集状态。
 struct WindowCollect<'a> {
     /// 目标进程集合。
@@ -403,7 +428,7 @@ unsafe extern "system" fn collect_windows_callback(
     if (ex_style & WS_EX_TOOLWINDOW.0) != 0 {
         return true.into();
     }
-    if crate::platform::dwm::is_cloaked(hwnd) {
+    if crate::platform::dwm::is_cloaked(hwnd) || is_helper_window(hwnd) {
         return true.into();
     }
     let length = GetWindowTextLengthW(hwnd);
@@ -590,7 +615,7 @@ struct WindowSearch {
 /// 枚举窗口的回调：找到目标进程的第一个可见窗口后停止。
 unsafe extern "system" fn enum_windows_callback(hwnd: HWND, data: LPARAM) -> windows::Win32::Foundation::BOOL {
     let state = &mut *(data.0 as *mut WindowSearch);
-    if !IsWindowVisible(hwnd).as_bool() {
+    if !IsWindowVisible(hwnd).as_bool() || is_helper_window(hwnd) {
         return true.into();
     }
     let mut pid = 0u32;
@@ -633,6 +658,8 @@ pub fn foreground_is_fullscreen() -> bool {
         && rect.right >= full.right as i32 - 2
         && rect.bottom >= full.bottom as i32 - 2
 }
+
+
 
 
 
