@@ -1,4 +1,4 @@
-//! 应用层：把各个子系统组装成可运行的程序。
+﻿//! 应用层：把各个子系统组装成可运行的程序。
 //!
 //! - [`context`]：保存全局 App 指针，供窗口过程回调；
 //! - [`window_proc`]：唯一的窗口过程函数，把消息转发给 App；
@@ -2121,6 +2121,9 @@ impl App {
             menu.sync_visibility();
             context::resume(suspended);
         }
+        // 以菜单窗口真实状态为准，避免菜单已经在内部关闭但 Dock 仍以为它开着。
+        let open = self.menu.as_ref().map(|menu| menu.is_open()).unwrap_or(false);
+        self.dock.set_menu_open(open);
     }
 
     /// 重绘菜单（悬停变化时调用）。
@@ -2238,6 +2241,7 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
 
 
 
