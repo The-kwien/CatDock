@@ -212,6 +212,18 @@ impl ItemSettings {
         }
     }
 
+    /// 创建一个系统组件项（开始菜单 / 此电脑 / 回收站）。
+    pub fn component(component: ComponentKind) -> Self {
+        Self {
+            id: next_id(),
+            label: component.label().to_string(),
+            target: component.target().to_string(),
+            kind: ItemKind::Component,
+            component,
+            ..Default::default()
+        }
+    }
+
     /// 创建一个分组项。
     pub fn group(label: &str, children: Vec<ChildSettings>) -> Self {
         Self {

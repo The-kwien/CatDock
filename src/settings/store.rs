@@ -1,4 +1,4 @@
-//! 设置的持久化。
+﻿//! 设置的持久化。
 //!
 //! 配置文件位于 `%APPDATA%\NxDock\settings.json`。
 //! 读取失败（文件缺失、格式损坏、字段缺失）时回退到默认值，
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use crate::core::error::AppResult;
 use crate::core::log;
-use crate::settings::model::Settings;
+use crate::settings::model::{factory_settings, Settings};
 
 /// 设置存储。
 pub struct SettingsStore {
@@ -39,8 +39,8 @@ impl SettingsStore {
     /// 读取失败时返回默认设置；文件损坏时会另存为 `.bak`。
     pub fn load(&self) -> Settings {
         if !self.path.exists() {
-            log::info("未找到设置文件，使用默认设置");
-            return Settings::default();
+            log::info("未找到设置文件，使用内置出厂设置");
+            return factory_settings();
         }
         match std::fs::read_to_string(&self.path) {
             Ok(text) => match serde_json::from_str::<Settings>(&text) {
@@ -67,7 +67,7 @@ impl SettingsStore {
                     // 备份损坏文件，方便用户恢复或反馈。
                     let backup = self.path.with_extension("json.bak");
                     let _ = std::fs::rename(&self.path, backup);
-                    Settings::default()
+                    factory_settings()
                 }
             },
             Err(err) => {
@@ -152,3 +152,4 @@ pub fn data_dir() -> PathBuf {
         None => std::env::temp_dir().join("NxDock"),
     }
 }
+

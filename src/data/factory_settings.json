@@ -1,0 +1,217 @@
+{
+    "version":  2,
+    "position":  {
+                     "edge":  "Bottom",
+                     "monitor":  0,
+                     "offset":  0,
+                     "edge_margin":  48.0,
+                     "thickness":  104.0,
+                     "z_order":  "Normal"
+                 },
+    "behavior":  {
+                     "auto_hide":  true,
+                     "hide_delay":  0.6,
+                     "show_delay":  0.2,
+                     "edge_bump":  true,
+                     "edge_bump_zone":  4.0,
+                     "edge_swipe":  false,
+                     "appbar":  true,
+                     "launch_animation":  true,
+                     "subdock_delay":  0.35,
+                     "hover_subdock":  false,
+                     "single_instance":  true,
+                     "keep_on_show_desktop":  true
+                 },
+    "appearance":  {
+                       "theme_preset":  "midnight",
+                       "icon_size":  54.0,
+                       "spacing":  14.0,
+                       "corner_radius":  12.0,
+                       "opacity":  0.01,
+                       "show_labels":  true,
+                       "label_size":  12.0,
+                       "panel_style":  "glass",
+                       "show_cat":  true,
+                       "cat_scale":  1.2
+                   },
+    "effects":  {
+                    "magnify":  true,
+                    "magnify_strength":  0.6,
+                    "magnify_range":  1.5,
+                    "glow":  false,
+                    "glow_strength":  0.5,
+                    "reflection":  true,
+                    "reflection_strength":  0.65000004,
+                    "reflection_extent":  1.0,
+                    "tint":  false,
+                    "tint_color":  5086975,
+                    "tint_strength":  0.25,
+                    "hue":  0.0,
+                    "bounce_arrow":  true,
+                    "arrow_speed":  0.8,
+                    "blur":  true,
+                    "blur_strength":  0.6,
+                    "animation_speed":  3.0
+                },
+    "theme":  {
+                  "dark_mode":  true,
+                  "accent_color":  16743344,
+                  "text_color":  15922682,
+                  "panel_color":  1514278,
+                  "border_color":  3818328,
+                  "label_background":  1119260,
+                  "font_family":  "DanDZMGDXST",
+                  "font_size":  18.0,
+                  "language":  "zh-CN"
+              },
+    "sound":  {
+                  "enabled":  false,
+                  "click_on_launch":  true,
+                  "hover_sound":  false,
+                  "sound_file":  "",
+                  "volume":  0.6
+              },
+    "general":  {
+                    "start_with_windows":  true,
+                    "tray_icon":  true,
+                    "hide_taskbar":  true,
+                    "dpi_scale_icons":  true,
+                    "dpi_scale_text":  true,
+                    "show_tooltips":  false,
+                    "show_temp_apps":  true,
+                    "show_running_dots":  true,
+                    "allow_fullscreen_cover":  true,
+                    "settings_width":  1139.0,
+                    "settings_height":  757.0,
+                    "language":  "zh-CN"
+                },
+    "advanced":  {
+                     "fps_limit":  30,
+                     "log_level":  2,
+                     "icon_cache_size":  64,
+                     "debug_overlay":  false
+                 },
+    "eye_care":  {
+                     "enabled":  true,
+                     "blue_light":  38.0,
+                     "brightness":  93.0,
+                     "saturation":  100.0,
+                     "temperature":  4900.0,
+                     "contrast":  50.0,
+                     "gamma":  1.0,
+                     "pause_apps":  "Photoshop.exe, 3dsmax.exe, blender.exe, maya.exe",
+                     "monitor":  0,
+                     "mode":  6,
+                     "low_level_api":  true
+                 },
+    "status_bar":  {
+                       "enabled":  true,
+                       "x":  -2147483648,
+                       "y":  -2147483648,
+                       "show_tray":  true,
+                       "show_ime":  true,
+                       "show_network":  true,
+                       "show_volume":  true,
+                       "show_clock":  true,
+                       "scale":  1.0500001,
+                       "panel_color":  3352843,
+                       "text_color":  15264496,
+                       "opacity":  0.7,
+                       "layer":  1,
+                       "auto_hide":  true,
+                       "show_arrow":  true,
+                       "hide_delay":  0.8
+                   },
+    "items":  [
+                  {
+                      "id":  1,
+                      "label":  "开始菜单",
+                      "target":  "shell:AppsFolder",
+                      "args":  "",
+                      "icon_source":  "",
+                      "icon_index":  0,
+                      "custom_icon":  "",
+                      "working_dir":  "",
+                      "run_as_admin":  false,
+                      "allow_multiple":  false,
+                      "kind":  "Component",
+                      "component":  "StartMenu",
+                      "manage_all_windows":  true,
+                      "children":  [
+
+                                   ]
+                  },
+                  {
+                      "id":  2,
+                      "label":  "垃圾桶",
+                      "target":  "shell:RecycleBinFolder",
+                      "args":  "",
+                      "icon_source":  "",
+                      "icon_index":  0,
+                      "custom_icon":  "",
+                      "working_dir":  "",
+                      "run_as_admin":  false,
+                      "allow_multiple":  false,
+                      "kind":  "Component",
+                      "component":  "RecycleBin",
+                      "manage_all_windows":  true,
+                      "children":  [
+
+                                   ]
+                  },
+                  {
+                      "id":  3,
+                      "label":  "资源管理器",
+                      "target":  "explorer.exe",
+                      "args":  "",
+                      "icon_source":  "",
+                      "icon_index":  0,
+                      "custom_icon":  "",
+                      "working_dir":  "",
+                      "run_as_admin":  false,
+                      "allow_multiple":  false,
+                      "kind":  "Application",
+                      "component":  "StartMenu",
+                      "manage_all_windows":  true,
+                      "children":  [
+
+                                   ]
+                  },
+                  {
+                      "id":  4,
+                      "label":  "此电脑",
+                      "target":  "shell:MyComputerFolder",
+                      "args":  "",
+                      "icon_source":  "",
+                      "icon_index":  0,
+                      "custom_icon":  "",
+                      "working_dir":  "",
+                      "run_as_admin":  false,
+                      "allow_multiple":  false,
+                      "kind":  "Component",
+                      "component":  "ThisPc",
+                      "manage_all_windows":  true,
+                      "children":  [
+
+                                   ]
+                  },
+                  {
+                      "id":  5,
+                      "label":  "记事本",
+                      "target":  "notepad.exe",
+                      "args":  "",
+                      "icon_source":  "",
+                      "icon_index":  0,
+                      "custom_icon":  "",
+                      "working_dir":  "",
+                      "run_as_admin":  false,
+                      "allow_multiple":  false,
+                      "kind":  "Application",
+                      "component":  "StartMenu",
+                      "manage_all_windows":  true,
+                      "children":  [
+
+                                   ]
+                  }
+              ]
+}

@@ -1,4 +1,4 @@
-﻿//! 设置系统的数据模型。
+//! 设置系统的数据模型。
 //!
 //! 设置分为若干分区（与设置窗口的页面一一对应），并通过 `serde` 持久化为 JSON：
 //!
@@ -682,23 +682,29 @@ impl Default for StatusBarSettings {
 /// 尽量只使用 Windows 自带、路径稳定的程序，避免出现无法启动的图标。
 pub fn default_items() -> Vec<ItemSettings> {
     vec![
-        ItemSettings::app("文件资源管理器", "explorer.exe"),
+        ItemSettings::component(crate::dock::item::ComponentKind::StartMenu),
+        ItemSettings::component(crate::dock::item::ComponentKind::RecycleBin),
+        ItemSettings::app("资源管理器", "explorer.exe"),
+        ItemSettings::component(crate::dock::item::ComponentKind::ThisPc),
         ItemSettings::app("记事本", "notepad.exe"),
-        ItemSettings::app("计算器", "calc.exe"),
-        ItemSettings::app("画图", "mspaint.exe"),
-        ItemSettings::app("任务管理器", "taskmgr.exe"),
-        ItemSettings::app("系统设置", "ms-settings:"),
-        ItemSettings::group(
-            "系统工具",
-            vec![
-                crate::dock::item::ChildSettings::new("控制面板", "control.exe"),
-                crate::dock::item::ChildSettings::new("注册表编辑器", "regedit.exe"),
-                crate::dock::item::ChildSettings::new("命令提示符", "cmd.exe"),
-                crate::dock::item::ChildSettings::new("服务", "services.msc"),
-                crate::dock::item::ChildSettings::new("系统信息", "msinfo32.exe"),
-            ],
-        ),
     ]
+}
+
+/// 首次运行（或配置损坏）时使用的出厂设置。
+///
+/// 从 `src/data/factory_settings.json` 读取；该文件以作者当前使用的设置为基准，
+/// 但只保留五个初始图标，并把状态栏坐标设为哨兵值，让新电脑自动放到右下角。
+pub fn factory_settings() -> Settings {
+    match serde_json::from_str::<Settings>(include_str!("../data/factory_settings.json")) {
+        Ok(mut settings) => {
+            settings.normalize();
+            settings
+        }
+        Err(err) => {
+            crate::core::log::warn(format!("内置默认设置解析失败，回退到代码默认值: {err}"));
+            Settings::default()
+        }
+    }
 }
 
 /// 根据显示器索引取出显示器信息，供 Dock 布局使用。
@@ -738,6 +744,29 @@ pub fn effective_icon_source(item: &ItemSettings) -> String {
 mod tests {
     use super::*;
     use crate::dock::item::ComponentKind;
+
+    /// 新电脑首次运行只有五个初始图标，顺序固定。
+    #[test]
+    fn factory_settings_has_five_initial_items() {
+        let settings = factory_settings();
+        let labels: Vec<_> = settings
+            .items
+            .iter()
+            .map(|item| item.display_label())
+            .collect();
+        assert_eq!(
+            labels,
+            vec!["开始菜单", "垃圾桶", "资源管理器", "此电脑", "记事本"]
+        );
+        assert_eq!(settings.items[0].component, ComponentKind::StartMenu);
+        assert_eq!(settings.items[1].component, ComponentKind::RecycleBin);
+        assert_eq!(settings.items[2].target, "explorer.exe");
+        assert_eq!(settings.items[3].component, ComponentKind::ThisPc);
+        assert_eq!(settings.items[4].target, "notepad.exe");
+        // 新电脑屏幕尺寸不同，状态栏坐标必须是自动定位哨兵。
+        assert_eq!(settings.status_bar.x, i32::MIN);
+        assert_eq!(settings.status_bar.y, i32::MIN);
+    }
 
     /// 文件夹 / 命令 / 组件默认使用内置图标，显式图标源优先。
     #[test]
