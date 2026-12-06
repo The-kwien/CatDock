@@ -32,7 +32,8 @@
                        "label_size":  12.0,
                        "panel_style":  "glass",
                        "show_cat":  true,
-                       "cat_scale":  1.2
+                       "cat_scale":  1.2,
+                       "show_cat_when_hidden":  true
                    },
     "effects":  {
                     "magnify":  true,

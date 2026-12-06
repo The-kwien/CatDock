@@ -1,4 +1,4 @@
-﻿//! 主 Dock 窗口。
+//! 主 Dock 窗口。
 //!
 //! 负责：
 //! - 创建分层窗口与绘制表面；
@@ -621,9 +621,7 @@ impl DockWindow {
         let dt = self.clock.tick();
         // 小猫：偶尔眨眼，帧变化时需要重绘。
         // 收起时小猫不可见，也不能继续推进动画/重绘。
-        let cat_changed = self.state.is_revealed()
-            && self.model.cat.is_some()
-            && self.cat.update();
+        let cat_changed = self.cat_visible() && self.cat.update();
         // 点击弹跳：结束时清除，动画期间持续重绘。
         if let Some((_, start)) = self.click_bounce {
             if start.elapsed().as_secs_f32() >= BOUNCE_SECONDS {
@@ -1060,7 +1058,7 @@ impl DockWindow {
         if let Some(cat_size) = self.model.cat {
             self.cat.sync(surface.target(), surface.generation(), cat_size);
         }
-        let cat_layer = if self.state.is_revealed() {
+        let cat_layer = if self.cat_visible() {
             self.model
                 .cat
                 .and_then(|size| self.cat_rect_for(&geometry, size))
@@ -1301,6 +1299,12 @@ impl DockWindow {
         self.cat_rect_for(&self.geometry, size)
     }
 
+    /// 小猫是否应该出现在画面上。
+    fn cat_visible(&self) -> bool {
+        self.model.cat.is_some()
+            && (self.state.is_revealed() || self.settings.appearance.show_cat_when_hidden)
+    }
+
     /// 左键点击后的弹跳偏移（向上为负）。
     fn bounce_offset(&self, index: usize) -> f32 {
         let Some((bounce_index, start)) = self.click_bounce else {
@@ -1317,16 +1321,33 @@ impl DockWindow {
     }
 
     /// 根据布局计算小猫矩形：趴在面板朝向屏幕内侧的边缘、靠右摆放。
-    fn cat_rect_for(&self, geometry: &DockGeometry, size: Size) -> Option<Rect> {        if !self.settings.position.edge.is_horizontal() {
+    fn cat_rect_for(&self, geometry: &DockGeometry, size: Size) -> Option<Rect> {
+        if !self.settings.position.edge.is_horizontal() {
             return None;
         }
-        let bar = geometry.bar;
         // 右侧留一点内边距，尽量不压住最右边图标；放不下时夹回窗口内。
         let inset = 12.0 * self.icon_scale();
         let max_x = (geometry.client.width - size.width - 4.0).max(4.0);
-        let x = (bar.right - size.width - inset).clamp(4.0, max_x);
+        let x = if self.state.is_revealed() {
+            (geometry.bar.right - size.width - inset).clamp(4.0, max_x)
+        } else {
+            (geometry.client.width - size.width - inset).clamp(4.0, max_x)
+        };
+        if !self.state.is_revealed() {
+            if !self.settings.appearance.show_cat_when_hidden {
+                return None;
+            }
+            // 收起后小猫仍然趴在窗口靠近屏幕边缘的那一侧。
+            let y = match self.settings.position.edge {
+                Edge::Bottom => geometry.client.height - size.height,
+                Edge::Top => 0.0,
+                _ => return None,
+            };
+            return Some(Rect::from_xywh(x, y, size.width, size.height));
+        }
+        let bar = geometry.bar;
         let y = match self.settings.position.edge {
-            Edge::Bottom => bar.top - size.height+2.8,
+            Edge::Bottom => bar.top - size.height + 2.8,
             _ => bar.bottom,
         };
         Some(Rect::from_xywh(x, y, size.width, size.height))
@@ -1797,6 +1818,7 @@ fn normalize_path(path: &str) -> String {
     let without_trailing = trimmed.trim_end_matches(|ch| ch == '\\' || ch == '/');
     without_trailing.replace('/', "\\").to_ascii_lowercase()
 }
+
 
 
 

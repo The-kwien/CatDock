@@ -253,6 +253,11 @@ pub fn build_page(id: PageId) -> Page {
                     "小猫的缩放（100% 为默认）",
                     FloatField::CatScale,
                 ),
+                toggle(
+                    "收起时显示小猫",
+                    "Dock 隐藏后小猫仍趴在屏幕边缘",
+                    BoolField::ShowCatWhenHidden,
+                ),
             ],
         ),
         PageId::Effects => (
@@ -516,6 +521,7 @@ pub fn build_page(id: PageId) -> Page {
         rows,
     }
 }
+
 
 
 

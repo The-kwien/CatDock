@@ -1,4 +1,4 @@
-//! 设置系统的数据模型。
+﻿//! 设置系统的数据模型。
 //!
 //! 设置分为若干分区（与设置窗口的页面一一对应），并通过 `serde` 持久化为 JSON：
 //!
@@ -296,6 +296,8 @@ pub struct AppearanceSettings {
     pub show_cat: bool,
     /// 小猫缩放（1.0 = 默认）。
     pub cat_scale: f32,
+    /// Dock 收起时是否让小猫继续趴在屏幕边缘。
+    pub show_cat_when_hidden: bool,
 }
 
 impl Default for AppearanceSettings {
@@ -312,6 +314,7 @@ impl Default for AppearanceSettings {
             panel_style: "glass".into(),
             show_cat: true,
             cat_scale: 1.0,
+            show_cat_when_hidden: true,
         }
     }
 }
@@ -806,6 +809,7 @@ mod tests {
         );
     }
 }
+
 
 
 

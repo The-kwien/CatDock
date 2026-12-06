@@ -65,6 +65,8 @@ pub enum BoolField {
     DebugOverlay,
     /// 显示眨眼小猫。
     ShowCat,
+    /// Dock 收起时仍显示小猫。
+    ShowCatWhenHidden,
     /// 启用护眼。
     EyeCareEnabled,
     /// 使用低级色彩 API。
@@ -123,6 +125,7 @@ impl BoolField {
             BoolField::HoverSound => settings.sound.hover_sound,
             BoolField::DebugOverlay => settings.advanced.debug_overlay,
             BoolField::ShowCat => settings.appearance.show_cat,
+            BoolField::ShowCatWhenHidden => settings.appearance.show_cat_when_hidden,
             BoolField::EyeCareEnabled => settings.eye_care.enabled,
             BoolField::LowLevelColorApi => settings.eye_care.low_level_api,
             BoolField::ShowTempApps => settings.general.show_temp_apps,
@@ -168,6 +171,7 @@ impl BoolField {
             BoolField::HoverSound => settings.sound.hover_sound = value,
             BoolField::DebugOverlay => settings.advanced.debug_overlay = value,
             BoolField::ShowCat => settings.appearance.show_cat = value,
+            BoolField::ShowCatWhenHidden => settings.appearance.show_cat_when_hidden = value,
             BoolField::EyeCareEnabled => settings.eye_care.enabled = value,
             BoolField::LowLevelColorApi => settings.eye_care.low_level_api = value,
             BoolField::ShowTempApps => settings.general.show_temp_apps = value,
@@ -741,6 +745,7 @@ pub enum ActionField {
     /// 联系作者。
     ContactAuthor,
 }
+
 
 
 
