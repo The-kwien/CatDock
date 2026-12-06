@@ -1,4 +1,4 @@
-//! 托盘图标：注册表初始列表、Shell_NotifyIcon 事件解析与点击。
+﻿//! 托盘图标：注册表初始列表、Shell_NotifyIcon 事件解析与点击。
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     RegisterWindowMessageW, SendMessageTimeoutW, SendNotifyMessageW, SetForegroundWindow,
     GCLP_HICON, GCLP_HICONSM, HWND_BROADCAST, HICON, ICON_BIG, ICON_SMALL, IMAGE_ICON,
     LR_LOADFROMFILE, SMTO_ABORTIFHUNG, WM_CONTEXTMENU, WM_GETICON, WM_LBUTTONDBLCLK,
-    WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
 };
 
 use crate::platform::icon_bitmap::{destroy_icon, RgbaImage};
@@ -677,13 +677,20 @@ pub fn invoke_open(icon: &TrayIcon) -> bool {
         return false;
     }
     unsafe {
-        PostMessageW(
+        // 有些程序（Electron 托盘）只认完整的按下/抬起序列，单独发 UP 不会恢复窗口。
+        let down = PostMessageW(
+            icon.hwnd,
+            icon.callback,
+            WPARAM(icon.uid as usize),
+            LPARAM(WM_LBUTTONDOWN as isize),
+        );
+        let up = PostMessageW(
             icon.hwnd,
             icon.callback,
             WPARAM(icon.uid as usize),
             LPARAM(WM_LBUTTONUP as isize),
-        )
-        .is_ok()
+        );
+        down.is_ok() && up.is_ok()
     }
 }
 
@@ -828,6 +835,7 @@ fn read_dword(key: HKEY, name: &str) -> Option<u32> {
 /// 保持 `REG_BINARY` 被引用（快照图标未来使用）。
 #[allow(dead_code)]
 const _BINARY: REG_VALUE_TYPE = REG_BINARY;
+
 
 
 
