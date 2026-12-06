@@ -363,6 +363,9 @@ impl DockWindow {
             .parent()
             .map(|path| path.to_string_lossy().to_ascii_lowercase());
         for item in &self.settings.items {
+            if item.kind == ItemKind::Folder && temp_name == "explorer.exe" {
+                return true;
+            }
             if item.kind != ItemKind::Application {
                 continue;
             }
@@ -1898,6 +1901,7 @@ fn normalize_path(path: &str) -> String {
     let without_trailing = trimmed.trim_end_matches(|ch| ch == '\\' || ch == '/');
     without_trailing.replace('/', "\\").to_ascii_lowercase()
 }
+
 
 
 

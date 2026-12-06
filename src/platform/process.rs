@@ -1,4 +1,4 @@
-//! 进程查询与窗口激活。
+﻿//! 进程查询与窗口激活。
 //!
 //! 用于「不要启动同一个应用程序的多个会话」：
 //! 启动前按可执行文件名查找是否已有进程在运行，有则把它的主窗口激活到前台。
@@ -382,6 +382,16 @@ pub fn close_window(hwnd: HWND) {
 
 /// 判断窗口是否只是托盘/输入法/覆盖层等小工具窗口，不应作为“主窗口”。
 fn is_helper_window(hwnd: HWND) -> bool {
+    // 最小化的资源管理器窗口会被系统缩成很小的矩形，不能按尺寸当工具窗口过滤。
+    if unsafe { IsIconic(hwnd).as_bool() } {
+        return false;
+    }
+    let mut class = [0u16; 128];
+    let class_len = unsafe { GetClassNameW(hwnd, &mut class) };
+    let class_name = wide::from_wide(&class[..class_len.max(0) as usize]);
+    if class_name == "CabinetWClass" {
+        return false;
+    }
     let length = unsafe { GetWindowTextLengthW(hwnd) };
     if length > 0 {
         let mut buffer = vec![0u16; length as usize + 1];
@@ -658,6 +668,7 @@ pub fn foreground_is_fullscreen() -> bool {
         && rect.right >= full.right as i32 - 2
         && rect.bottom >= full.bottom as i32 - 2
 }
+
 
 
 
