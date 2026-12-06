@@ -1170,33 +1170,22 @@ impl App {
         force_new: bool,
     ) {
         let command_mode = kind == ItemKind::Command;
-        // 有托盘的程序重新启动 exe 往往只会再起一个后台进程，窗口仍然藏着。
-        // 先用最新的托盘宿主窗口模拟一次左键，让程序自己把窗口唤回来。
-        if !force_new && !command_mode {
+        // 与在资源管理器里双击 exe 完全一样：让 Explorer 去启动它。
+        // 对单实例托盘程序，这会触发已有实例把隐藏窗口重新显示出来。
+        if !force_new && !command_mode && kind == ItemKind::Application {
             let exe_path = crate::platform::shell::resolve_executable(target);
             if let Some(name) = std::path::Path::new(&exe_path)
                 .file_name()
-                .map(|name| name.to_string_lossy().to_ascii_lowercase())
+                .map(|name| name.to_string_lossy().to_string())
             {
-                let pids = process::running_pids(&name);
-                if !pids.is_empty() {
-                    if let Some(icon) = self.tray_icons.iter().rev().find(|icon| {
-                        std::path::Path::new(&icon.exe_path)
-                            .file_name()
-                            .map(|value| value.to_string_lossy().to_ascii_lowercase() == name)
-                            .unwrap_or(false)
-                    }) {
-                        if let Some(host) = pids.iter().find_map(|pid| {
-                            process::find_notify_icon_window(*pid)
-                        }) {
-                            let mut target_icon = icon.clone();
-                            target_icon.hwnd = host;
-                            if tray_icons::invoke_open(&target_icon) {
-                                log::info(format!("已点击托盘图标唤回 {name}"));
-                                return;
-                            }
-                        }
-                    }
+                if !process::running_pids(&name).is_empty()
+                    && std::process::Command::new("explorer.exe")
+                        .arg(&exe_path)
+                        .spawn()
+                        .is_ok()
+                {
+                    log::info(format!("已通过 Explorer 重新打开 {name}"));
+                    return;
                 }
             }
         }
@@ -2253,6 +2242,7 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
 
 
 
