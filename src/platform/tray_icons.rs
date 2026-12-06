@@ -1,4 +1,4 @@
-﻿//! 托盘图标：注册表初始列表、Shell_NotifyIcon 事件解析与点击。
+//! 托盘图标：注册表初始列表、Shell_NotifyIcon 事件解析与点击。
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     RegisterWindowMessageW, SendMessageTimeoutW, SendNotifyMessageW, SetForegroundWindow,
     GCLP_HICON, GCLP_HICONSM, HWND_BROADCAST, HICON, ICON_BIG, ICON_SMALL, IMAGE_ICON,
     LR_LOADFROMFILE, SMTO_ABORTIFHUNG, WM_CONTEXTMENU, WM_GETICON, WM_LBUTTONDBLCLK,
-    WM_RBUTTONDOWN, WM_RBUTTONUP,
+    WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
 };
 
 use crate::platform::icon_bitmap::{destroy_icon, RgbaImage};
@@ -671,6 +671,22 @@ fn read_binary(key: HKEY, name: &str) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+/// 模拟单击托盘图标（用于把缩到托盘的程序唤回）。
+pub fn invoke_open(icon: &TrayIcon) -> bool {
+    if icon.hwnd.is_invalid() || icon.callback == 0 {
+        return false;
+    }
+    unsafe {
+        PostMessageW(
+            icon.hwnd,
+            icon.callback,
+            WPARAM(icon.uid as usize),
+            LPARAM(WM_LBUTTONUP as isize),
+        )
+        .is_ok()
+    }
+}
+
 /// 模拟点击托盘图标：左键双击 / 右键上下文菜单。
 pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
     if icon.hwnd.is_invalid() || icon.callback == 0 {
@@ -812,6 +828,7 @@ fn read_dword(key: HKEY, name: &str) -> Option<u32> {
 /// 保持 `REG_BINARY` 被引用（快照图标未来使用）。
 #[allow(dead_code)]
 const _BINARY: REG_VALUE_TYPE = REG_BINARY;
+
 
 
 

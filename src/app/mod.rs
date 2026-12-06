@@ -1,4 +1,4 @@
-//! 应用层：把各个子系统组装成可运行的程序。
+﻿//! 应用层：把各个子系统组装成可运行的程序。
 //!
 //! - [`context`]：保存全局 App 指针，供窗口过程回调；
 //! - [`window_proc`]：唯一的窗口过程函数，把消息转发给 App；
@@ -1224,7 +1224,7 @@ impl App {
         }) else {
             return false;
         };
-        if !tray_icons::invoke(icon, false) {
+        if !tray_icons::invoke_open(icon) {
             return false;
         }
         log::info(format!(
@@ -2276,6 +2276,7 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
 
 
 
