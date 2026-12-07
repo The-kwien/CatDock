@@ -174,6 +174,7 @@ pub struct StatusWindow {
     volume_drag: bool,
     last_device_poll: Instant,
     moving: bool,
+    native_menu_owner: Option<HWND>,
     tooltip_hwnd: Option<HWND>,
     tooltip_surface: Option<LayeredSurface>,
     visible: bool,
@@ -276,6 +277,7 @@ impl StatusWindow {
             volume_drag: false,
             last_device_poll: Instant::now(),
             moving: false,
+            native_menu_owner: None,
             tooltip_hwnd,
             tooltip_surface,
             visible: true,
@@ -625,6 +627,7 @@ impl StatusWindow {
         x: i32,
         y: i32,
     ) {
+        self.dismiss_native_menu();
         crate::platform::window::raise_normal(self.hwnd);
         self.hide_tooltip();
         if self.volume_drag {
@@ -700,16 +703,25 @@ impl StatusWindow {
         }
     }
 
+    /// 关闭当前打开的原生托盘菜单（WPF 菜单自己处理）。 
+    fn dismiss_native_menu(&mut self) {
+        if let Some(owner) = self.native_menu_owner.take() {
+            let _ = tray_icons::dismiss_native_menu(owner);
+        }
+    }
+
     /// 右键抬起：对托盘图标弹出程序菜单。
     pub fn on_rbutton_up(&mut self, settings: &Settings, x: i32, y: i32) -> Option<UiEvent> {
+        self.dismiss_native_menu();
         if settings.status_bar.layer == 1 {
-            crate::platform::window::raise_normal(self.hwnd);
+             crate::platform::window::raise_normal(self.hwnd);
         }
         match self.hit(settings, Point::new(x as f32, y as f32)) {
             StatusHit::Tray(index) => {
                 if let Some(icon) = self.tray_icons.get(index).cloned() {
-                    // 托盘菜单在光标位置弹出；状态栏置顶会盖住它。
-                    // 只临时降到底层，不移动鼠标，菜单完整可见。
+                    if !tray_icons::is_wpf_tray(&icon) {
+                        self.native_menu_owner = Some(icon.hwnd);
+                    }
                     let _ = tray_icons::invoke(&icon, true);
                 }
                 None
@@ -1490,6 +1502,10 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
+
+
+
 
 
 

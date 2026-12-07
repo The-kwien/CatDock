@@ -17,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetWindowThreadProcessId, IsWindowVisible, SetWindowPos, HWND_TOPMOST,
     SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE,
     RegisterWindowMessageW, SendMessageTimeoutW, SendNotifyMessageW, SetForegroundWindow,
+    GetForegroundWindow, GetGUIThreadInfo, GUITHREADINFO, GUI_INMENUMODE, GUI_POPUPMENUMODE,
     GCLP_HICON, GCLP_HICONSM, HWND_BROADCAST, HICON, ICON_BIG, ICON_SMALL, IMAGE_ICON,
     LR_LOADFROMFILE, SMTO_ABORTIFHUNG, WM_CONTEXTMENU, WM_GETICON, WM_LBUTTONDBLCLK,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
@@ -25,7 +26,9 @@ use crate::platform::icon_bitmap::{destroy_icon, RgbaImage};
 use crate::platform::icon_extract;
 use crate::platform::process;
 use crate::platform::wide;
-use crate::debug;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_ESCAPE,
+};
 /// 主程序与钩子约定的 WM_COPYDATA 标记。
 pub const NXDOCK_TRAY_MARKER: usize = 0x4E58_4454;
 /// Shell_NotifyIcon 内部结构签名。
@@ -699,56 +702,80 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
     if icon.hwnd.is_invalid() || icon.callback == 0 {
         return false;
     }
+
     unsafe {
         if right {
-            // 把图标所属窗口设为前台，托盘菜单才会在点击外部时自动关闭。
-            let ok = SetForegroundWindow(icon.hwnd);
-            debug.log(ok);
             let mut class = [0u16; 128];
             let class_len = GetClassNameW(icon.hwnd, &mut class);
             let class = wide::from_wide(&class[..class_len.max(0) as usize]);
+
+            let is_wpf = class.contains("WPFTaskbarIcon");
+
             let mut point = windows::Win32::Foundation::POINT::default();
             let _ = GetCursorPos(&mut point);
             let coordinates = ((point.x as u32 & 0xFFFF)
                 | ((point.y as u32 & 0xFFFF) << 16)) as usize;
+
+            // WPF 的 Popup 自己会管理关闭；隐藏托盘窗口不要设前台。
+            if !is_wpf {
+                let _ = SetForegroundWindow(icon.hwnd);
+            }
+
+            // WPF 只发上下文消息，不要再补按下/抬起。
+            if is_wpf {
+                return PostMessageW(
+                    icon.hwnd,
+                    icon.callback,
+                    WPARAM(coordinates),
+                    LPARAM(WM_CONTEXTMENU as isize),
+                )
+                    .is_ok();
+            }
+
+            // 其他托盘保持原来的完整右键序列。
             let _ = PostMessageW(
                 icon.hwnd,
                 icon.callback,
                 WPARAM(icon.uid as usize),
                 LPARAM(WM_RBUTTONDOWN as isize),
             );
+
             let _ = PostMessageW(
                 icon.hwnd,
                 icon.callback,
                 WPARAM(icon.uid as usize),
                 LPARAM(WM_RBUTTONUP as isize),
             );
-            let context_param = if class.contains("Electron") || class.contains("NotifyIcon")
+
+            let context_param = if class.contains("Electron_NotifyIconHostWindow")
+                || class.contains("NotifyIcon")
             {
                 WPARAM(icon.uid as usize)
             } else {
                 WPARAM(coordinates)
             };
-            let temp = if class.contains("WPFTaskbarIcon") || class.contains("NotifyIcon") {true}else{false};
-            debug.log(temp);
+
             let _ = PostMessageW(
                 icon.hwnd,
                 icon.callback,
                 context_param,
                 LPARAM(WM_CONTEXTMENU as isize),
             );
-            true }
-        else {
+
+            true
+        } else {
             PostMessageW(
                 icon.hwnd,
                 icon.callback,
                 WPARAM(icon.uid as usize),
                 LPARAM(WM_LBUTTONDBLCLK as isize),
             )
-            .is_ok()
+                .is_ok()
         }
     }
 }
+
+
 
 /// 过滤系统外壳与本程序。
 fn is_ignored(exe_path: &str) -> bool {
@@ -923,17 +950,46 @@ unsafe extern "system" fn collect_menu_windows(hwnd: HWND, lparam: LPARAM) -> wi
     windows.push(hwnd);
     windows::Win32::Foundation::BOOL(1)
 }
+/// 判断是否为 WPF（Hardcodet.NotifyIcon.Wpf）托盘窗口。
+pub fn is_wpf_tray(icon: &TrayIcon) -> bool {
+    let mut class = [0u16; 128];
+    let len = unsafe { GetClassNameW(icon.hwnd, &mut class) };
+    wide::from_wide(&class[..len.max(0) as usize]).contains("WPFTaskbarIcon")
+}
 
-
-
-
-
-
-
-
-
-
-
-
+/// 如果托盘线程正处在原生菜单循环中，发送 Escape 关闭它。
+pub fn dismiss_native_menu(owner: HWND) -> bool {
+    if owner.is_invalid() {
+        return false;
+    }
+    unsafe {
+        let thread = GetWindowThreadProcessId(owner, None);
+        if thread == 0 {
+            return false;
+        }
+        let mut info = GUITHREADINFO {
+            cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+            ..Default::default()
+        };
+        if GetGUIThreadInfo(thread, &mut info).is_err() {
+            return false;
+        }
+        let flags = info.flags.0;
+        let mut owner_pid = 0u32;
+        GetWindowThreadProcessId(owner, Some(&mut owner_pid));
+        let foreground = GetForegroundWindow();
+        let mut foreground_pid = 0u32;
+        if !foreground.0.is_null() {
+            GetWindowThreadProcessId(foreground, Some(&mut foreground_pid));
+        }
+        let menu_mode = flags & GUI_INMENUMODE.0 != 0 || flags & GUI_POPUPMENUMODE.0 != 0;
+        if !menu_mode && foreground_pid != owner_pid {
+            return false;
+        }
+        keybd_event(VK_ESCAPE.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+        keybd_event(VK_ESCAPE.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        true
+    }
+}
 
 
