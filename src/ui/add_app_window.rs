@@ -112,7 +112,13 @@ impl AddAppWindow {
         })
     }
 
-    /// 窗口句柄。
+    /// 设置已安装程序选择结果。
+    pub fn set_target(&mut self, label: &str, target: &str) {
+        self.draft.label = label.to_string();
+        self.draft.target = target.to_string();
+        self.draft.kind = crate::dock::item::ItemKind::Application;
+    }
+
     pub fn hwnd(&self) -> HWND {
         self.hwnd
     }
@@ -386,6 +392,9 @@ impl AddAppWindow {
             self.render(graphics, settings);
             return events;
         }
+        if layout.installed.contains(point) {
+            return vec![UiEvent::PickInstalledApp];
+        }
         // 底部按钮。
         if layout.cancel.contains(point) {
             return vec![UiEvent::CloseAddItem];
@@ -626,6 +635,8 @@ fn hit_control(layout: &AddAppLayout, point: Point) -> Option<Rect> {
     }
     None
 }
+
+
 
 
 

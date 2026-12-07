@@ -149,6 +149,10 @@ pub enum UiEvent {
         x: i32,
         y: i32,
     },
+    /// 打开系统已安装程序选择器。
+    PickInstalledApp,
+    /// 已安装程序选择结果。
+    SetAddTarget { label: String, target: String },
     /// 执行应用管理项目动作。
     AppManagerAction {
         collection: usize,
@@ -209,6 +213,7 @@ pub enum UiEvent {
     /// 联系作者（打开邮件客户端）。
     ContactAuthor,
 }
+
 
 
 

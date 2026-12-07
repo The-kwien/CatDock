@@ -1,4 +1,4 @@
-﻿//! 「添加项目」窗口的布局与绘制。
+//! 「添加项目」窗口的布局与绘制。
 //!
 //! 与设置窗口保持同一套视觉语言：分层圆角面板、阴影、卡片式输入框、
 //! 强调色按钮与自绘开关。
@@ -113,6 +113,8 @@ pub struct AddAppLayout {
     pub cancel: Rect,
     /// 确认按钮。
     pub confirm: Rect,
+    /// 「已安装程序」按钮。
+    pub installed: Rect,
 }
 
 impl AddAppLayout {
@@ -253,6 +255,7 @@ pub fn layout(origin: Point, size: Size, scale: f32, kind: ItemKind) -> AddAppLa
         manage_all_toggle,
         cancel,
         confirm,
+        installed: Rect::from_xywh(content_left, confirm.top - s(42.0), s(140.0), s(30.0)),
     }
 }
 
@@ -370,6 +373,7 @@ pub fn draw(painter: &Painter<'_>, formats: &ScaledFormats, visual: &AddAppVisua
     }
 
     // 底部按钮。
+    draw_button(painter, formats, visual, layout.installed, "已安装程序", false, false);
     draw_button(painter, formats, visual, layout.cancel, "取消", false, false);
     let can_confirm = visual.draft.is_valid();
     draw_button(
@@ -675,5 +679,6 @@ fn draw_button(
         TextAlign::Center,
     );
 }
+
 
 

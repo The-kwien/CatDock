@@ -65,6 +65,8 @@ pub enum MenuCommand {
     OpenMoveMenu { index: usize },
     /// 把固定图标移动到指定位置。
     MoveItem { from: usize, to: usize },
+    /// 设置添加窗口目标。
+    SetAddTarget { label: String, target: String },
     /// 应用管理项目动作。
     AppManager {
         collection: usize,
@@ -113,6 +115,10 @@ impl MenuCommand {
             MenuCommand::MoveItem { from, to } => UiEvent::MoveItem {
                 from: *from,
                 to: *to,
+            },
+            MenuCommand::SetAddTarget { label, target } => UiEvent::SetAddTarget {
+                label: label.clone(),
+                target: target.clone(),
             },
             MenuCommand::AppManager {
                 collection,
@@ -188,6 +194,7 @@ impl MenuBuilder {
         self.commands.push(Some(command));
     }
 }
+
 
 
 

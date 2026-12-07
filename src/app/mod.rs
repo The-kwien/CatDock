@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::HICON;
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetMessageW, LoadIconW, PostQuitMessage, TranslateMessage, IDI_APPLICATION,
     MSG, WM_ACTIVATE, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_KEYDOWN,
-    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCHITTEST, WM_RBUTTONDOWN,
+    WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_IME_STARTCOMPOSITION, WM_NCHITTEST, WM_RBUTTONDOWN,
     WM_RBUTTONUP, WM_NCLBUTTONDOWN, WM_SETCURSOR, WM_SETTINGCHANGE, WM_TIMER, WM_COPYDATA,
     WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE,
     HTCAPTION, HTTRANSPARENT, KillTimer, MA_NOACTIVATE, SetTimer, WM_MOUSEACTIVATE, WS_EX_TOOLWINDOW,
@@ -647,7 +647,7 @@ impl App {
                     let events = self
                         .app_manager
                         .as_mut()
-                        .map(|win| win.on_timer(&self.graphics, &self.settings))
+                        .map(|win| win.on_timer(&self.graphics, &self.settings, wparam.0))
                         .unwrap_or_default();
                     self.handle_events(events);
                     return Some(LRESULT(0));
@@ -912,6 +912,20 @@ impl App {
                             return Some(LRESULT(HTCAPTION as isize));
                         }
                     }
+                }
+                None
+            }
+            WM_IME_STARTCOMPOSITION => {
+                if self
+                    .app_manager
+                    .as_ref()
+                    .map(|win| win.hwnd() == hwnd && win.is_visible())
+                    .unwrap_or(false)
+                {
+                    if let Some(win) = self.app_manager.as_ref() {
+                        win.position_ime(&self.settings);
+                    }
+                    return Some(LRESULT(0));
                 }
                 None
             }
@@ -1231,6 +1245,13 @@ impl App {
             UiEvent::UpdateAppManagerItem { collection, index, draft } => self.update_app_manager_item(collection, index, draft),
             UiEvent::CloseAddItem => self.close_add_window(),
             UiEvent::OpenAppManagerAdd => self.open_manager_add(),
+            UiEvent::PickInstalledApp => self.open_installed_apps(),
+            UiEvent::SetAddTarget { label, target } => {
+                if let Some(win) = self.add_window.as_mut() {
+                    win.set_target(&label, &target);
+                    win.show(&self.graphics, &self.settings);
+                }
+            }
             UiEvent::AddAppManagerItem(draft) => self.add_app_manager_draft(draft),
             UiEvent::AddAppCollection => {
                 let id = self.settings.app_manager.collections.iter().map(|c| c.id).max().unwrap_or(0) + 1;
@@ -1957,6 +1978,20 @@ impl App {
     }
 
     /// 关闭「添加项目」窗口。
+    fn open_installed_apps(&mut self) {
+        let apps = installed_shortcuts();
+        let empty = apps.is_empty();
+        let mut builder = MenuBuilder::new();
+        for (label, target) in apps.into_iter().take(80) {
+            let label_text = label.clone();
+            builder.item(&label_text, MenuCommand::SetAddTarget { label, target });
+        }
+        if empty {
+            builder.item("没有找到已安装程序", MenuCommand::ReloadIcons);
+        }
+        self.open_menu(builder.build());
+    }
+
     fn open_manager_add(&mut self) {
         if self.add_window.is_none() {
             match AddAppWindow::new(&self.graphics, &self.settings) {
@@ -2676,6 +2711,41 @@ impl App {
     }
 }
 
+fn installed_shortcuts() -> Vec<(String, String)> {
+    fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>, depth: usize) {
+        if depth > 4 || out.len() >= 200 {
+            return;
+        }
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                walk(&path, out, depth + 1);
+            } else if path.extension().and_then(|ext| ext.to_str()).map(|ext| ext.eq_ignore_ascii_case("lnk")) == Some(true) {
+                let label = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                if !label.is_empty() {
+                    out.push((label, path.to_string_lossy().to_string()));
+                }
+            }
+        }
+    }
+    let mut result = Vec::new();
+    for key in ["APPDATA", "PROGRAMDATA"] {
+        if let Some(base) = std::env::var_os(key) {
+            walk(
+                &std::path::PathBuf::from(base).join("Microsoft\\Windows\\Start Menu\\Programs"),
+                &mut result,
+                0,
+            );
+        }
+    }
+    result.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
+    result.dedup_by(|a, b| a.1 == b.1);
+    result
+}
+
 /// 从 `LPARAM` 中取出客户区坐标。
 fn client_position(lparam: LPARAM) -> (i32, i32) {
     ((loword(lparam)) as i32, (hiword(lparam)) as i32)
@@ -2690,6 +2760,11 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
+
+
+
 
 
 

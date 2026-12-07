@@ -2,7 +2,10 @@
 
 use std::time::Instant;
 
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::{HWND, POINT};
+use windows::Win32::UI::Input::Ime::{
+    ImmGetContext, ImmReleaseContext, ImmSetCompositionWindow, CFS_POINT, COMPOSITIONFORM,
+};
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 use crate::core::error::AppResult;
@@ -66,6 +69,7 @@ pub struct AppManagerWindow {
     hover: Option<Hit>,
     visible: bool,
     bounce: Option<(usize, Instant)>,
+    caret_visible: bool,
 }
 
 impl AppManagerWindow {
@@ -103,6 +107,7 @@ impl AppManagerWindow {
             hover: None,
             visible: false,
             bounce: None,
+            caret_visible: true,
         })
     }
 
@@ -121,6 +126,7 @@ impl AppManagerWindow {
     }
 
     pub fn hide(&mut self) {
+        unsafe { let _ = KillTimer(self.hwnd, 2); }
         self.visible = false;
         self.search_focus = false;
         window::hide(self.hwnd);
@@ -234,6 +240,14 @@ impl AppManagerWindow {
         painter.text("应用管理", &formats.title, Rect::from_xywh(20.0*s, 16.0*s, 220.0*s, 40.0*s), palette.text, TextAlign::Leading);
         painter.fill_rounded(layout.search, 10.0*s, Color::rgb(39, 43, 57));
         painter.text(if self.search.is_empty() { "搜索应用…" } else { &self.search }, &formats.body, layout.search.inset(12.0*s, 3.0*s), if self.search.is_empty() { palette.text.with_alpha(120) } else { palette.text }, TextAlign::Leading);
+        if self.search_focus && self.caret_visible {
+            let caret_x = layout.search.left + 12.0*s + self.search.chars().count() as f32 * 8.0*s;
+            painter.fill_rounded(
+                Rect::from_xywh(caret_x, layout.search.top + 10.0*s, 1.5*s, 18.0*s),
+                1.0*s,
+                palette.accent,
+            );
+        }
         painter.fill_rounded(layout.add, 9.0*s, palette.accent);
         painter.text("+ 添加", &formats.body, layout.add, Color::rgb(255,255,255), TextAlign::Center);
         painter.fill_rounded(layout.sort, 9.0*s, Color::rgb(39, 43, 57));
@@ -299,7 +313,13 @@ impl AppManagerWindow {
     }
 
     pub fn on_char(&mut self, graphics: &GraphicsContext, settings: &Settings, ch: char) -> Vec<UiEvent> {
-        if self.search_focus && !ch.is_control() { self.search.push(ch); self.render(graphics, settings); }
+        if self.search_focus && !ch.is_control() {
+            self.search.push(ch);
+            self.caret_visible = true;
+            unsafe { SetTimer(self.hwnd, 2, 500, None); }
+            self.position_ime(settings);
+            self.render(graphics, settings);
+        }
         Vec::new()
     }
 
@@ -316,7 +336,14 @@ impl AppManagerWindow {
         let hit = self.hit(settings, Point::new(x as f32, y as f32));
         match hit {
             Hit::Close => return vec![UiEvent::CloseAppManager],
-            Hit::Search => { self.search_focus = true; window::activate(self.hwnd); self.render(graphics, settings); }
+            Hit::Search => {
+                self.search_focus = true;
+                self.caret_visible = true;
+                window::activate(self.hwnd);
+                unsafe { SetTimer(self.hwnd, 2, 500, None); }
+                self.position_ime(settings);
+                self.render(graphics, settings);
+            }
             Hit::Add => return vec![UiEvent::OpenAppManagerAdd],
             Hit::Sort => {
                 settings.app_manager.sort_mode = (settings.app_manager.sort_mode + 1) % 4;
@@ -339,7 +366,37 @@ impl AppManagerWindow {
         Vec::new()
     }
 
-    pub fn on_timer(&mut self, graphics: &GraphicsContext, settings: &Settings) -> Vec<UiEvent> {
+    /// 把输入法组合窗口放到搜索框光标处。
+    pub fn position_ime(&self, settings: &Settings) {
+        let layout = self.layout(settings);
+        let caret_x = layout.search.left
+            + 12.0 * self.scale
+            + self.search.chars().count() as f32 * 8.0 * self.scale;
+        let form = COMPOSITIONFORM {
+            dwStyle: CFS_POINT,
+            ptCurrentPos: POINT {
+                x: caret_x as i32,
+                y: layout.search.center().y as i32,
+            },
+            rcArea: windows::Win32::Foundation::RECT::default(),
+        };
+        unsafe {
+            let context = ImmGetContext(self.hwnd);
+            if !context.0.is_null() {
+                let _ = ImmSetCompositionWindow(context, &form);
+                let _ = ImmReleaseContext(self.hwnd, context);
+            }
+        }
+    }
+
+    pub fn on_timer(&mut self, graphics: &GraphicsContext, settings: &Settings, timer: usize) -> Vec<UiEvent> {
+        if timer == 2 {
+            if self.search_focus {
+                self.caret_visible = !self.caret_visible;
+                self.render(graphics, settings);
+            }
+            return Vec::new();
+        }
         if let Some((_, at)) = self.bounce {
             if at.elapsed() < std::time::Duration::from_millis(220) {
                 self.render(graphics, settings);
@@ -359,6 +416,10 @@ impl AppManagerWindow {
         }
     }
 }
+
+
+
+
 
 
 
