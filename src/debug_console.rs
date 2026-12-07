@@ -175,6 +175,21 @@ impl Debug {
         self.log(value);
     }
 
+    /// 输出两个值。
+    pub fn log2(&self, a: impl LogValue, b: impl LogValue) {
+        self.log(format!("{} {}", a.to_log(), b.to_log()));
+    }
+
+    /// 输出三个值。
+    pub fn log3(&self, a: impl LogValue, b: impl LogValue, c: impl LogValue) {
+        self.log(format!("{} {} {}", a.to_log(), b.to_log(), c.to_log()));
+    }
+
+    /// 输出四个值。
+    pub fn log4(&self, a: impl LogValue, b: impl LogValue, c: impl LogValue, d: impl LogValue) {
+        self.log(format!("{} {} {} {}", a.to_log(), b.to_log(), c.to_log(), d.to_log()));
+    }
+
     /// 兼容 `HWND` 的显式入口。
     pub fn log_hwnd(&self, value: HWND) {
         self.log(value);
@@ -217,6 +232,7 @@ fn open_console() -> Option<File> {
         std::fs::OpenOptions::new().write(true).open("CONOUT$").ok()
     }
 }
+
 
 
 
