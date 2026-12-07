@@ -1,15 +1,16 @@
-﻿//! 当前输入法与中英文模式。
+//! 当前输入法与中英文模式。
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::Ime::{
-    ImmGetContext, ImmGetConversionStatus, ImmGetDescriptionW, ImmReleaseContext,
-    ImmSetConversionStatus, IME_CMODE_NATIVE, IME_CONVERSION_MODE, IME_SENTENCE_MODE,
+    ImmGetContext, ImmGetConversionStatus, ImmGetDescriptionW, ImmReleaseContext, IME_CMODE_NATIVE,
+    IME_CONVERSION_MODE, IME_SENTENCE_MODE,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    keybd_event, GetKeyboardLayout, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_SHIFT,
+    GetKeyboardLayout, GetKeyboardLayoutList, HKL,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, GUITHREADINFO,
+    GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, PostMessageW, GUITHREADINFO,
+    WM_INPUTLANGCHANGEREQUEST,
 };
 
 /// 当前输入法状态。
@@ -87,43 +88,62 @@ pub fn current() -> ImeState {
 pub fn toggle_mode() -> bool {
     let foreground = unsafe { GetForegroundWindow() };
     let thread = unsafe { GetWindowThreadProcessId(foreground, None) };
-    let layout = unsafe { GetKeyboardLayout(thread) };
-    let language = (layout.0 as usize & 0xFFFF) as u16;
-    // 微软拼音等 TSF 输入法，ImmSetConversionStatus 经常返回成功但实际不切换。
-    // 中文布局用 Shift 切换中/英模式，和用户按 Shift 的行为一致。
-    if matches!(language, 0x0804 | 0x0404 | 0x0C04 | 0x1004) {
-        unsafe {
-            keybd_event(VK_SHIFT.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
-            keybd_event(VK_SHIFT.0 as u8, 0, KEYEVENTF_KEYUP, 0);
-        }
-        return true;
-    }
-    let mut hwnd = focused_window();
-    let mut context = unsafe { ImmGetContext(hwnd) };
-    if context.0.is_null() {
-        hwnd = unsafe { GetForegroundWindow() };
-        context = unsafe { ImmGetContext(hwnd) };
-    }
-    if context.0.is_null() {
+    let current = unsafe { GetKeyboardLayout(thread) };
+    let current_chinese = is_chinese_language(layout_language(current));
+
+    let count = unsafe { GetKeyboardLayoutList(None) };
+    if count <= 0 {
         return false;
     }
-    let mut conversion = IME_CONVERSION_MODE(0);
-    let mut sentence = IME_SENTENCE_MODE(0);
-    let read = unsafe { ImmGetConversionStatus(context, Some(&mut conversion), Some(&mut sentence)) };
-    let mut ok = false;
-    if read.as_bool() {
-        let native = conversion.0 & IME_CMODE_NATIVE.0 != 0;
-        let next = if native {
-            IME_CONVERSION_MODE(conversion.0 & !IME_CMODE_NATIVE.0)
-        } else {
-            IME_CONVERSION_MODE(conversion.0 | IME_CMODE_NATIVE.0)
-        };
-        ok = unsafe { ImmSetConversionStatus(context, next, sentence) }.as_bool();
+    let mut layouts = vec![HKL(std::ptr::null_mut()); count as usize];
+    let loaded = unsafe { GetKeyboardLayoutList(Some(&mut layouts)) };
+    if loaded <= 0 {
+        return false;
     }
-    let _ = unsafe { ImmReleaseContext(hwnd, context) };
-    ok
+    layouts.truncate(loaded as usize);
+
+    let target = if current_chinese {
+        layouts
+            .iter()
+            .find(|layout| is_english_language(layout_language(**layout)))
+            .or_else(|| {
+                layouts
+                    .iter()
+                    .find(|layout| !is_chinese_language(layout_language(**layout)))
+            })
+    } else {
+        layouts
+            .iter()
+            .find(|layout| is_chinese_language(layout_language(**layout)))
+    };
+    let Some(target) = target else {
+        return false;
+    };
+    if target.0 == current.0 {
+        return false;
+    }
+    unsafe {
+        PostMessageW(
+            foreground,
+            WM_INPUTLANGCHANGEREQUEST,
+            windows::Win32::Foundation::WPARAM(0),
+            windows::Win32::Foundation::LPARAM(target.0 as isize),
+        )
+        .is_ok()
+    }
 }
 
+fn layout_language(layout: HKL) -> u16 {
+    (layout.0 as usize & 0xFFFF) as u16
+}
+
+fn is_chinese_language(language: u16) -> bool {
+    matches!(language, 0x0804 | 0x0404 | 0x0C04 | 0x1004)
+}
+
+fn is_english_language(language: u16) -> bool {
+    language & 0x3FF == 0x09
+}
 fn short_name(description: &str, language: u16) -> String {
     if description.contains("拼音") {
         return "拼".to_string();
@@ -154,6 +174,8 @@ fn short_name(description: &str, language: u16) -> String {
         _ => format!("{language:04X}"),
     }
 }
+
+
 
 
 
