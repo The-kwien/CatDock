@@ -173,6 +173,7 @@ pub struct StatusWindow {
     volume_open: bool,
     volume_drag: bool,
     last_device_poll: Instant,
+    menu_restore_at: Option<Instant>,
     moving: bool,
     tooltip_hwnd: Option<HWND>,
     tooltip_surface: Option<LayeredSurface>,
@@ -275,6 +276,7 @@ impl StatusWindow {
             volume_open: false,
             volume_drag: false,
             last_device_poll: Instant::now(),
+            menu_restore_at: None,
             moving: false,
             tooltip_hwnd,
             tooltip_surface,
@@ -392,7 +394,15 @@ impl StatusWindow {
             }
         }
 
-        let clock = Clock::now();
+        if let Some(until) = self.menu_restore_at {
+            if Instant::now() >= until {
+                self.menu_restore_at = None;
+                self.place(settings);
+                self.apply_layer(settings);
+                window::show_no_activate(self.hwnd);
+                self.render(graphics, settings);
+            }
+        }        let clock = Clock::now();
         let ime = ime::current();
         let mut repaint = false;
         if clock != self.clock {
@@ -708,20 +718,14 @@ impl StatusWindow {
         match self.hit(settings, Point::new(x as f32, y as f32)) {
             StatusHit::Tray(index) => {
                 if let Some(icon) = self.tray_icons.get(index).cloned() {
-                    // 菜单如果正好在状态栏内部弹出，会被置顶状态栏盖住。
-                    // 把临时光标移到状态栏上方再触发菜单，菜单就完整可见。
-                    let saved_cursor = window::cursor_position();
-                    if let Some(cell) = self.layout(settings).cells.get(index) {
-                        let rect = window::window_rect(self.hwnd);
-                        let x = rect.left + cell.center().x;
-                        let y = (rect.top - 16.0).max(8.0);
-                        window::set_cursor_position(Point::new(x, y));
-                        let _ = tray_icons::invoke(&icon, true);
-                        std::thread::sleep(std::time::Duration::from_millis(80));
-                        window::set_cursor_position(saved_cursor);
-                    } else {
-                        let _ = tray_icons::invoke(&icon, true);
-                    }
+                    // 托盘菜单在光标位置弹出；状态栏置顶会盖住它。
+                    // 只临时降到底层，不移动鼠标，菜单完整可见。
+                    self.menu_restore_at = Some(
+                        Instant::now() + std::time::Duration::from_secs(3),
+                    );
+                    // 菜单在光标位置弹出，状态栏必须暂时让开，否则会把菜单盖住。
+                    window::hide(self.hwnd);
+                    let _ = tray_icons::invoke(&icon, true);
                 }
                 None
             }
@@ -1501,6 +1505,11 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
+
+
+
+
 
 
 
