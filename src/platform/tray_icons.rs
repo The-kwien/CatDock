@@ -4,7 +4,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::ffi::c_void;
-
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
 use windows::Win32::System::Registry::{
     RegCloseKey, RegEnumKeyExW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER,
@@ -22,7 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     LR_LOADFROMFILE, SMTO_ABORTIFHUNG, WM_CONTEXTMENU, WM_GETICON, WM_LBUTTONDBLCLK,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
 };
-
+use crate::core::log;
 use crate::platform::icon_bitmap::{destroy_icon, RgbaImage};
 use crate::platform::icon_extract;
 use crate::platform::process;
@@ -724,21 +723,24 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
                 WPARAM(icon.uid as usize),
                 LPARAM(WM_RBUTTONUP as isize),
             );
-            let context_param = if class.contains("Electron_NotifyIconHostWindow")
-                || class.contains("NotifyIcon")
+            let context_param = if class.contains("Electron") || class.contains("NotifyIcon")
             {
                 WPARAM(icon.uid as usize)
             } else {
                 WPARAM(coordinates)
             };
+            // log::debug(format!("sss"));
+            let temp = if class.contains("Electron") || class.contains("NotifyIcon") {true}else{false};
+            log::debug(format!("{}", temp));
             let _ = PostMessageW(
                 icon.hwnd,
                 icon.callback,
                 context_param,
                 LPARAM(WM_CONTEXTMENU as isize),
             );
-            true
-        } else {
+            let _ = SetForegroundWindow(icon.hwnd);
+            true }
+        else {
             PostMessageW(
                 icon.hwnd,
                 icon.callback,
@@ -923,6 +925,7 @@ unsafe extern "system" fn collect_menu_windows(hwnd: HWND, lparam: LPARAM) -> wi
     windows.push(hwnd);
     windows::Win32::Foundation::BOOL(1)
 }
+
 
 
 

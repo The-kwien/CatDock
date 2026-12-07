@@ -18,6 +18,7 @@
 
 mod app;
 mod core;
+mod debug_console;
 mod dock;
 mod fx;
 mod icons;
@@ -25,6 +26,8 @@ mod platform;
 mod render;
 mod settings;
 mod ui;
+
+pub use debug_console::debug;
 
 use windows::Win32::System::Com::{CoInitializeEx, CoUninitialize, COINIT_APARTMENTTHREADED};
 
@@ -105,4 +108,5 @@ fn show_error(text: &str) {
         );
     }
 }
+
 
