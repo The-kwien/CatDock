@@ -1,4 +1,4 @@
-﻿//! 设置系统的数据模型。
+//! 设置系统的数据模型。
 //!
 //! 设置分为若干分区（与设置窗口的页面一一对应），并通过 `serde` 持久化为 JSON：
 //!
@@ -62,6 +62,10 @@ pub struct AppManagerSettings {
     pub gap_y: f32,
     /// 排序方式：0 名称，1 类型，2 大小，3 启动次数。
     pub sort_mode: u8,
+    /// 上次窗口宽度。
+    pub window_width: f32,
+    /// 上次窗口高度。
+    pub window_height: f32,
     /// 集合列表。
     pub collections: Vec<AppCollection>,
 }
@@ -73,6 +77,8 @@ impl Default for AppManagerSettings {
             gap_x: 20.0,
             gap_y: 24.0,
             sort_mode: 0,
+            window_width: 1000.0,
+            window_height: 680.0,
             collections: vec![AppCollection::default()],
         }
     }
@@ -203,6 +209,8 @@ impl Settings {
         self.app_manager.gap_x = clamp(self.app_manager.gap_x, 4.0, 48.0);
         self.app_manager.gap_y = clamp(self.app_manager.gap_y, 4.0, 48.0);
         self.app_manager.sort_mode = self.app_manager.sort_mode.min(3);
+        self.app_manager.window_width = clamp(self.app_manager.window_width, 720.0, 2400.0);
+        self.app_manager.window_height = clamp(self.app_manager.window_height, 500.0, 1600.0);
         if self.app_manager.collections.is_empty() {
             self.app_manager.collections.push(AppCollection::default());
         }
@@ -898,6 +906,7 @@ mod tests {
         );
     }
 }
+
 
 
 

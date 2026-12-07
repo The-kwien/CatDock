@@ -14,7 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     MSG, WM_ACTIVATE, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_KEYDOWN,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_IME_STARTCOMPOSITION, WM_NCHITTEST, WM_RBUTTONDOWN,
     WM_RBUTTONUP, WM_NCLBUTTONDOWN, WM_SETCURSOR, WM_SETTINGCHANGE, WM_TIMER, WM_COPYDATA,
-    WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE,
+    WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_SIZE,
     HTCAPTION, HTTRANSPARENT, KillTimer, MA_NOACTIVATE, SetTimer, WM_MOUSEACTIVATE, WS_EX_TOOLWINDOW,
     WS_POPUP,
 };
@@ -1094,6 +1094,26 @@ impl App {
                     self.dock.on_display_change(&self.graphics);
                 }
                 Some(LRESULT(0))
+            }
+            WM_SIZE => {
+                if self
+                    .app_manager
+                    .as_ref()
+                    .map(|win| win.hwnd() == hwnd)
+                    .unwrap_or(false)
+                {
+                    let width = loword(lparam) as u32;
+                    let height = hiword(lparam) as u32;
+                    if let Some(win) = self.app_manager.as_mut() {
+                        win.on_size(&self.graphics, &self.settings, width, height);
+                        let (logical_w, logical_h) = win.logical_size();
+                        self.settings.app_manager.window_width = logical_w;
+                        self.settings.app_manager.window_height = logical_h;
+                    }
+                    self.save_settings();
+                    return Some(LRESULT(0));
+                }
+                None
             }
             WM_CLOSE => {
                 if hwnd == self.dock.hwnd() {
@@ -2945,6 +2965,8 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
 
 
 

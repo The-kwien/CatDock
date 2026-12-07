@@ -6,7 +6,10 @@ use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::Input::Ime::{
     ImmGetContext, ImmReleaseContext, ImmSetCompositionWindow, CFS_POINT, COMPOSITIONFORM,
 };
-use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetWindowLongW, KillTimer, SetTimer, SetWindowLongW, SetWindowPos, GWL_STYLE,
+    SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_THICKFRAME,
+};
 
 use crate::core::error::AppResult;
 use crate::core::geometry::{Point, Rect, Size};
@@ -61,6 +64,8 @@ pub struct AppManagerWindow {
     surface: Option<LayeredSurface>,
     dpi: u32,
     scale: f32,
+    width: f32,
+    height: f32,
     formats: Option<ScaledFormats>,
     icons: IconLibrary,
     selected: usize,
@@ -77,12 +82,20 @@ pub struct AppManagerWindow {
 }
 
 impl AppManagerWindow {
-    pub fn new(graphics: &GraphicsContext, _settings: &Settings) -> AppResult<Self> {
+    pub fn new(graphics: &GraphicsContext, settings: &Settings) -> AppResult<Self> {
         window::register_class(CLASS_NAME, crate::app::window_proc::main_proc)?;
         let dpi_value = monitors::primary().map(|m| m.dpi).unwrap_or(96);
         let scale = dpi::scale_factor(dpi_value);
-        let size = Size::new(WIDTH * scale, HEIGHT * scale);
         let work = monitors::primary_work_area();
+        let width = settings
+            .app_manager
+            .window_width
+            .clamp(720.0, (work.width() / scale).max(720.0));
+        let height = settings
+            .app_manager
+            .window_height
+            .clamp(500.0, (work.height() / scale).max(500.0));
+        let size = Size::new(width * scale, height * scale);
         let rect = Rect::from_xywh(
             work.left + (work.width() - size.width).max(0.0) * 0.5,
             work.top + (work.height() - size.height).max(0.0) * 0.5,
@@ -96,12 +109,27 @@ impl AppManagerWindow {
             None,
             windows::Win32::UI::WindowsAndMessaging::WS_EX_TOPMOST,
         )?;
+        unsafe {
+            let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
+            let _ = SetWindowLongW(hwnd, GWL_STYLE, (style | WS_THICKFRAME.0) as i32);
+            let _ = SetWindowPos(
+                hwnd,
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
+            );
+        }
         let surface = LayeredSurface::new(hwnd, size.width as u32, size.height as u32, dpi_value)?;
         Ok(Self {
             hwnd,
             surface: Some(surface),
             dpi: dpi_value,
             scale,
+            width,
+            height,
             formats: Some(ScaledFormats::new(graphics, scale)),
             icons: IconLibrary::new(128, 128),
             selected: 0,
@@ -121,6 +149,17 @@ impl AppManagerWindow {
     pub fn hwnd(&self) -> HWND { self.hwnd }
     pub fn is_visible(&self) -> bool { self.visible }
     pub fn selected_collection(&self) -> usize { self.selected }
+    pub fn logical_size(&self) -> (f32, f32) { (self.width, self.height) }
+    pub fn on_size(&mut self, graphics: &GraphicsContext, settings: &Settings, width: u32, height: u32) {
+        if width == 0 || height == 0 { return; }
+        self.width = width as f32 / self.scale;
+        self.height = height as f32 / self.scale;
+        self.scroll = 0.0;
+        if let Some(surface) = self.surface.as_mut() {
+            let _ = surface.resize(width, height, self.dpi);
+        }
+        self.render(graphics, settings);
+    }
     pub fn clamp_selected(&mut self, count: usize) {
         if self.selected >= count {
             self.selected = count.saturating_sub(1);
@@ -152,11 +191,11 @@ impl AppManagerWindow {
 
     fn layout(&self, settings: &Settings) -> Layout {
         let s = self.scale;
-        let panel = Rect::from_xywh(0.0, 0.0, WIDTH * s, HEIGHT * s);
-        let close = Rect::from_xywh((WIDTH - 52.0) * s, 14.0 * s, 34.0 * s, 34.0 * s);
-        let search = Rect::from_xywh(SIDEBAR * s + 20.0 * s, 18.0 * s, (WIDTH - SIDEBAR - 280.0) * s, 38.0 * s);
-        let add = Rect::from_xywh((WIDTH - 230.0) * s, 18.0 * s, 92.0 * s, 38.0 * s);
-        let sort = Rect::from_xywh((WIDTH - 130.0) * s, 18.0 * s, 78.0 * s, 38.0 * s);
+        let panel = Rect::from_xywh(0.0, 0.0, self.width * s, self.height * s);
+        let close = Rect::from_xywh((self.width - 52.0) * s, 14.0 * s, 34.0 * s, 34.0 * s);
+        let search = Rect::from_xywh(SIDEBAR * s + 20.0 * s, 18.0 * s, (self.width - SIDEBAR - 280.0) * s, 38.0 * s);
+        let add = Rect::from_xywh((self.width - 230.0) * s, 18.0 * s, 92.0 * s, 38.0 * s);
+        let sort = Rect::from_xywh((self.width - 130.0) * s, 18.0 * s, 78.0 * s, 38.0 * s);
         let mut collections = Vec::new();
         let mut y = HEADER * s + 8.0 * s;
         for _ in 0..settings.app_manager.collections.len().min(12) {
@@ -164,7 +203,7 @@ impl AppManagerWindow {
             y += 38.0 * s;
         }
         let new_collection = Rect::from_xywh(12.0 * s, y + 8.0 * s, (SIDEBAR - 24.0) * s, 34.0 * s);
-        let content = Rect::from_xywh(SIDEBAR * s + 20.0 * s, HEADER * s, (WIDTH - SIDEBAR - 40.0) * s, (HEIGHT - HEADER - 20.0) * s);
+        let content = Rect::from_xywh(SIDEBAR * s + 20.0 * s, HEADER * s, (self.width - SIDEBAR - 40.0) * s, (self.height - HEADER - 20.0) * s);
         let icon = settings.app_manager.icon_size.max(24.0) * s;
         let gap_x = settings.app_manager.gap_x.max(4.0) * s;
         let gap_y = settings.app_manager.gap_y.max(4.0) * s;
@@ -218,7 +257,7 @@ impl AppManagerWindow {
                 (
                     mode,
                     Rect::from_xywh(
-                        (WIDTH - 152.0) * self.scale,
+                        (self.width - 152.0) * self.scale,
                         l.sort.bottom + 4.0 * self.scale + index as f32 * 34.0 * self.scale,
                         142.0 * self.scale,
                         34.0 * self.scale,
@@ -295,9 +334,9 @@ impl AppManagerWindow {
             painter.fill_rounded(layout.close, 8.0*s, Color::rgb(196, 68, 72));
         }
         painter.text("×", &formats.title, layout.close, if self.hover == Some(Hit::Close) { Color::rgb(255,255,255) } else { palette.text }, TextAlign::Center);
-        painter.fill_rounded(Rect::from_xywh(2.0*s, HEADER*s, (SIDEBAR-4.0)*s, (HEIGHT-HEADER-2.0)*s), 12.0*s, Color::rgb(14, 16, 23));
-        painter.line(Point::new(SIDEBAR*s, 0.0), Point::new(SIDEBAR*s, HEIGHT*s), Color::rgb(255,255,255).with_alpha(20), 1.0*s);
-        painter.line(Point::new(0.0, HEADER*s), Point::new(WIDTH*s, HEADER*s), Color::rgb(255,255,255).with_alpha(18), 1.0*s);
+        painter.fill_rounded(Rect::from_xywh(2.0*s, HEADER*s, (SIDEBAR-4.0)*s, (self.height-HEADER-2.0)*s), 12.0*s, Color::rgb(14, 16, 23));
+        painter.line(Point::new(SIDEBAR*s, 0.0), Point::new(SIDEBAR*s, self.height*s), Color::rgb(255,255,255).with_alpha(20), 1.0*s);
+        painter.line(Point::new(0.0, HEADER*s), Point::new(self.width*s, HEADER*s), Color::rgb(255,255,255).with_alpha(18), 1.0*s);
         for (index, rect) in layout.collections.iter().enumerate() {
             let collection = &settings.app_manager.collections[index];
             if index == self.selected { painter.fill_rounded(*rect, 8.0*s, palette.accent.with_alpha(45)); }
@@ -311,7 +350,7 @@ impl AppManagerWindow {
         painter.text("+ 新建集合", &formats.body, layout.new_collection, palette.accent, TextAlign::Leading);
         let content_bottom = layout.content.bottom;
         for (index, rect, icon_rect) in &layout.items {
-            if rect.top > content_bottom || rect.bottom < layout.content.top { continue; }
+            if rect.top < layout.content.top || rect.bottom > content_bottom { continue; }
             if self.hover == Some(Hit::Item(*index)) {
                 painter.fill_rounded(rect.inset(4.0*s, 3.0*s), 10.0*s, Color::rgb(255,255,255).with_alpha(20));
                 painter.stroke_rounded(rect.inset(4.0*s, 3.0*s), 10.0*s, palette.accent.with_alpha(170), 1.2*s);
@@ -374,7 +413,21 @@ impl AppManagerWindow {
     }
 
     pub fn on_mouse_wheel(&mut self, graphics: &GraphicsContext, settings: &Settings, delta: i32) -> Vec<UiEvent> {
-        self.scroll = (self.scroll - delta as f32 * 0.5).max(0.0);
+        let layout = self.layout(settings);
+        let icon = settings.app_manager.icon_size.max(24.0) * self.scale;
+        let gap_x = settings.app_manager.gap_x.max(4.0) * self.scale;
+        let gap_y = settings.app_manager.gap_y.max(4.0) * self.scale;
+        let cell_w = icon + 28.0 * self.scale;
+        let columns = ((layout.content.width() / (cell_w + gap_x)).floor() as usize).max(1);
+        let count = self.visible_indexes(settings).len();
+        let rows = count.div_ceil(columns);
+        let total = rows as f32 * (icon + 30.0 * self.scale + gap_y) - gap_y;
+        let max = (total - layout.content.height()).max(0.0);
+        if max <= 0.0 {
+            self.scroll = 0.0;
+            return Vec::new();
+        }
+        self.scroll = (self.scroll - delta as f32 * 0.5).clamp(0.0, max);
         self.render(graphics, settings);
         Vec::new()
     }
@@ -554,6 +607,10 @@ impl AppManagerWindow {
         }
     }
 }
+
+
+
+
 
 
 
