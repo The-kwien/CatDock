@@ -173,7 +173,6 @@ pub struct StatusWindow {
     volume_open: bool,
     volume_drag: bool,
     last_device_poll: Instant,
-    menu_restore_at: Option<Instant>,
     moving: bool,
     tooltip_hwnd: Option<HWND>,
     tooltip_surface: Option<LayeredSurface>,
@@ -276,7 +275,6 @@ impl StatusWindow {
             volume_open: false,
             volume_drag: false,
             last_device_poll: Instant::now(),
-            menu_restore_at: None,
             moving: false,
             tooltip_hwnd,
             tooltip_surface,
@@ -394,13 +392,7 @@ impl StatusWindow {
             }
         }
 
-        if let Some(until) = self.menu_restore_at {
-            if Instant::now() >= until {
-                self.menu_restore_at = None;
-                self.apply_layer(settings);
-                crate::platform::window::raise_normal(self.hwnd);
-            }
-        }        let clock = Clock::now();
+        let clock = Clock::now();
         let ime = ime::current();
         let mut repaint = false;
         if clock != self.clock {
@@ -718,13 +710,6 @@ impl StatusWindow {
                 if let Some(icon) = self.tray_icons.get(index).cloned() {
                     // 托盘菜单在光标位置弹出；状态栏置顶会盖住它。
                     // 只临时降到底层，不移动鼠标，菜单完整可见。
-                    self.menu_restore_at = Some(
-                        Instant::now() + std::time::Duration::from_secs(5),
-                    );
-                    // 不移动鼠标、不隐藏状态栏；只把状态栏压到底层，
-                    // 菜单仍然在光标处完整显示，状态栏也不会突然消失。
-                    window::set_topmost(self.hwnd, false);
-                    window::send_to_bottom(self.hwnd);
                     let _ = tray_icons::invoke(&icon, true);
                 }
                 None
@@ -1505,6 +1490,8 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
+
 
 
 

@@ -15,6 +15,8 @@ use windows::Win32::System::Memory::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CopyIcon, CreateIconFromResourceEx, GetClassLongPtrW, GetClassNameW, GetCursorPos, LoadImageW, PostMessageW,
+    EnumWindows, GetWindowThreadProcessId, IsWindowVisible, SetWindowPos, HWND_TOPMOST,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE,
     RegisterWindowMessageW, SendMessageTimeoutW, SendNotifyMessageW, SetForegroundWindow,
     GCLP_HICON, GCLP_HICONSM, HWND_BROADCAST, HICON, ICON_BIG, ICON_SMALL, IMAGE_ICON,
     LR_LOADFROMFILE, SMTO_ABORTIFHUNG, WM_CONTEXTMENU, WM_GETICON, WM_LBUTTONDBLCLK,
@@ -723,6 +725,8 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
                 context_param,
                 LPARAM(WM_CONTEXTMENU as isize),
             );
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            promote_context_menu(icon.hwnd);
             true
         } else {
             PostMessageW(
@@ -869,4 +873,49 @@ const _BINARY: REG_VALUE_TYPE = REG_BINARY;
 
 
 
+
+
+
+/// 把托盘程序刚弹出的菜单提升到 topmost。
+fn promote_context_menu(icon: HWND) {
+    unsafe {
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(icon, Some(&mut pid));
+        if pid == 0 {
+            return;
+        }
+        let mut windows: Vec<HWND> = Vec::new();
+        let _ = EnumWindows(
+            Some(collect_menu_windows),
+            LPARAM(&mut windows as *mut Vec<HWND> as isize),
+        );
+        for hwnd in windows {
+            let mut owner = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&mut owner));
+            if owner != pid || hwnd == icon || !IsWindowVisible(hwnd).as_bool() {
+                continue;
+            }
+            let mut class = [0u16; 128];
+            let len = GetClassNameW(hwnd, &mut class);
+            let class = wide::from_wide(&class[..len.max(0) as usize]);
+            if class.contains("HwndWrapper") || class == "#32768" || class.contains("Popup") {
+                let _ = SetWindowPos(
+                    hwnd,
+                    HWND_TOPMOST,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            }
+        }
+    }
+}
+
+unsafe extern "system" fn collect_menu_windows(hwnd: HWND, lparam: LPARAM) -> windows::Win32::Foundation::BOOL {
+    let windows = &mut *(lparam.0 as *mut Vec<HWND>);
+    windows.push(hwnd);
+    windows::Win32::Foundation::BOOL(1)
+}
 
