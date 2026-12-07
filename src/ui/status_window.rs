@@ -221,7 +221,7 @@ impl StatusWindow {
                 bar_height.max(1.0),
             ),
             None,
-            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
+            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
         )?;
         let surface = match LayeredSurface::new(
             hwnd,
@@ -1483,6 +1483,7 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
 
 
 
