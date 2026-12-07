@@ -720,6 +720,11 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
             let mut class = [0u16; 128];
             let class_len = GetClassNameW(icon.hwnd, &mut class);
             let class = wide::from_wide(&class[..class_len.max(0) as usize]);
+            // WPF 的 TaskbarIcon 已经在 WM_RBUTTONUP 里弹菜单，再发 WM_CONTEXTMENU
+            // 会弹第二次或把刚弹出的菜单关掉（sTranslate 就是这种情况）。
+            if class.contains("WPFTaskbarIcon") {
+                return true;
+            }
             let context_param = if class.contains("Electron_NotifyIconHostWindow")
                 || class.contains("NotifyIcon")
             {
@@ -850,6 +855,7 @@ fn read_dword(key: HKEY, name: &str) -> Option<u32> {
 /// 保持 `REG_BINARY` 被引用（快照图标未来使用）。
 #[allow(dead_code)]
 const _BINARY: REG_VALUE_TYPE = REG_BINARY;
+
 
 
 

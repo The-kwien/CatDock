@@ -496,7 +496,7 @@ pub fn build_page(id: PageId) -> Page {
                 section("Cat Dock"),
                 info("版本", env!("CARGO_PKG_VERSION")),
                 info("作者", "kwien"),
-                info("日期", "2026-12-06"),
+                info("日期", "2026-12-08"),
                 info("技术栈", "Rust + windows-rs + Direct2D"),
                 info("渲染", "分层窗口 + Direct2D DC 渲染目标"),
                 section("功能"),
@@ -510,6 +510,12 @@ pub fn build_page(id: PageId) -> Page {
                 info("声音", "内置点击音效 / 自定义启动音"),
                 info("字体", "内置像素体，无需安装"),
                 info("设置", "十一类设置页，实时生效并自动保存"),
+                section("1.1.0 更新"),
+                info("状态栏", "24/12 小时制、上午/下午、蓝牙开关、音量滑块、网络与声音右键菜单"),
+                info("托盘", "独立漫画气泡、拖动不再跳动、闪烁不再重排窗口、WPF 菜单不再瞬间消失"),
+                info("Dock", "修改项目窗口、在资源管理器中打开、隐藏系统任务栏开关、边缘呼出置顶"),
+                info("交互", "修复设置滑块、托盘点击置顶、崩溃、状态栏位移与图标空白"),
+                info("图标", "移除 WiFi/音量信号格；蓝牙开启蓝色、关闭灰色"),
                 section("1.0.0 更新"),
                 info("托盘", "改用实时 HICON，状态变化会同步刷新图标"),
                 info("状态栏", "右下角自动隐藏、提示箭头、配色/透明度/层级/大小"),
@@ -540,6 +546,7 @@ pub fn build_page(id: PageId) -> Page {
         rows,
     }
 }
+
 
 
 
