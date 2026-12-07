@@ -1,4 +1,4 @@
-﻿//! 窗口创建与常用操作封装。
+//! 窗口创建与常用操作封装。
 //!
 //! 所有窗口都是弹出式无边框窗口（`WS_POPUP`），并通过分层窗口实现圆角与透明区域，
 //! 因此这里只暴露与业务相关的操作：位置、显示隐藏、DPI、命中测试需要的坐标转换等。
@@ -357,6 +357,16 @@ pub fn window_rect(hwnd: HWND) -> Rect {
     }
 }
 
+/// 把鼠标移到屏幕坐标。
+pub fn set_cursor_position(point: Point) {
+    unsafe {
+        let _ = windows::Win32::UI::WindowsAndMessaging::SetCursorPos(
+            point.x.round() as i32,
+            point.y.round() as i32,
+        );
+    }
+}
+
 /// 查询鼠标在屏幕上的位置。
 pub fn cursor_position() -> Point {
     let mut point = POINT::default();
@@ -427,5 +437,6 @@ pub fn destroy(hwnd: HWND) {
         let _ = DestroyWindow(hwnd);
     }
 }
+
 
 

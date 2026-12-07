@@ -724,7 +724,7 @@ impl App {
                     .map(|status| status.hwnd() == hwnd)
                     .unwrap_or(false)
                 {
-                    if let Some(status) = self.status.as_ref() {
+                    if let Some(status) = self.status.as_mut() {
                         if let Some(event) = status.on_rbutton_up(&self.settings, x, y) {
                             self.handle_events(vec![event]);
                         }
@@ -2361,6 +2361,8 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
 
 
 

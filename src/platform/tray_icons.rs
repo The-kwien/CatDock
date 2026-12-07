@@ -703,6 +703,13 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
         if right {
             // 把图标所属窗口设为前台，托盘菜单才会在点击外部时自动关闭。
             let _ = SetForegroundWindow(icon.hwnd);
+            let mut class = [0u16; 128];
+            let class_len = GetClassNameW(icon.hwnd, &mut class);
+            let class = wide::from_wide(&class[..class_len.max(0) as usize]);
+            let mut point = windows::Win32::Foundation::POINT::default();
+            let _ = GetCursorPos(&mut point);
+            let coordinates = ((point.x as u32 & 0xFFFF)
+                | ((point.y as u32 & 0xFFFF) << 16)) as usize;
             let _ = PostMessageW(
                 icon.hwnd,
                 icon.callback,
@@ -715,27 +722,11 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
                 WPARAM(icon.uid as usize),
                 LPARAM(WM_RBUTTONUP as isize),
             );
-            // Electron 托盘把 wParam 当图标 ID；传统程序则把 wParam 当屏幕坐标。
-            // 混用会让 Wallpaper Engine 之类把菜单弹到 (0,0) 附近。
-            let mut class = [0u16; 128];
-            let class_len = GetClassNameW(icon.hwnd, &mut class);
-            let class = wide::from_wide(&class[..class_len.max(0) as usize]);
-            // WPF 的 TaskbarIcon 已经在 WM_RBUTTONUP 里弹菜单，再发 WM_CONTEXTMENU
-            // 会弹第二次或把刚弹出的菜单关掉（sTranslate 就是这种情况）。
-            if class.contains("WPFTaskbarIcon") {
-                return true;
-            }
             let context_param = if class.contains("Electron_NotifyIconHostWindow")
                 || class.contains("NotifyIcon")
             {
-                let mut point = windows::Win32::Foundation::POINT::default();
-                let _ = GetCursorPos(&mut point);
                 WPARAM(icon.uid as usize)
             } else {
-                let mut point = windows::Win32::Foundation::POINT::default();
-                let _ = GetCursorPos(&mut point);
-                let coordinates = ((point.x as u32 & 0xFFFF)
-                    | ((point.y as u32 & 0xFFFF) << 16)) as usize;
                 WPARAM(coordinates)
             };
             let _ = PostMessageW(
@@ -855,6 +846,16 @@ fn read_dword(key: HKEY, name: &str) -> Option<u32> {
 /// 保持 `REG_BINARY` 被引用（快照图标未来使用）。
 #[allow(dead_code)]
 const _BINARY: REG_VALUE_TYPE = REG_BINARY;
+
+
+
+
+
+
+
+
+
+
 
 
 

@@ -206,6 +206,7 @@ impl StatusWindow {
             14.0 * scale,
             windows::Win32::Graphics::DirectWrite::DWRITE_FONT_WEIGHT_NORMAL,
         );
+
         let clock = Clock::now();
         let ime = ime::current();
         let saved = initial_position(settings, scale, &ime);
@@ -390,6 +391,7 @@ impl StatusWindow {
                 }
             }
         }
+
         let clock = Clock::now();
         let ime = ime::current();
         let mut repaint = false;
@@ -699,14 +701,27 @@ impl StatusWindow {
     }
 
     /// 右键抬起：对托盘图标弹出程序菜单。
-    pub fn on_rbutton_up(&self, settings: &Settings, x: i32, y: i32) -> Option<UiEvent> {
+    pub fn on_rbutton_up(&mut self, settings: &Settings, x: i32, y: i32) -> Option<UiEvent> {
         if settings.status_bar.layer == 1 {
             crate::platform::window::raise_normal(self.hwnd);
         }
         match self.hit(settings, Point::new(x as f32, y as f32)) {
             StatusHit::Tray(index) => {
-                if let Some(icon) = self.tray_icons.get(index) {
-                    let _ = tray_icons::invoke(icon, true);
+                if let Some(icon) = self.tray_icons.get(index).cloned() {
+                    // 菜单如果正好在状态栏内部弹出，会被置顶状态栏盖住。
+                    // 把临时光标移到状态栏上方再触发菜单，菜单就完整可见。
+                    let saved_cursor = window::cursor_position();
+                    if let Some(cell) = self.layout(settings).cells.get(index) {
+                        let rect = window::window_rect(self.hwnd);
+                        let x = rect.left + cell.center().x;
+                        let y = (rect.top - 16.0).max(8.0);
+                        window::set_cursor_position(Point::new(x, y));
+                        let _ = tray_icons::invoke(&icon, true);
+                        std::thread::sleep(std::time::Duration::from_millis(80));
+                        window::set_cursor_position(saved_cursor);
+                    } else {
+                        let _ = tray_icons::invoke(&icon, true);
+                    }
                 }
                 None
             }
@@ -1486,6 +1501,14 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
+
+
+
+
+
+
+
 
 
 
