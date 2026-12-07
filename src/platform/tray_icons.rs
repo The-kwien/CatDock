@@ -21,12 +21,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
     LR_LOADFROMFILE, SMTO_ABORTIFHUNG, WM_CONTEXTMENU, WM_GETICON, WM_LBUTTONDBLCLK,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
 };
-use crate::core::log;
 use crate::platform::icon_bitmap::{destroy_icon, RgbaImage};
 use crate::platform::icon_extract;
 use crate::platform::process;
 use crate::platform::wide;
-
+use crate::debug;
 /// 主程序与钩子约定的 WM_COPYDATA 标记。
 pub const NXDOCK_TRAY_MARKER: usize = 0x4E58_4454;
 /// Shell_NotifyIcon 内部结构签名。
@@ -703,7 +702,8 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
     unsafe {
         if right {
             // 把图标所属窗口设为前台，托盘菜单才会在点击外部时自动关闭。
-            let _ = SetForegroundWindow(icon.hwnd);
+            let ok = SetForegroundWindow(icon.hwnd);
+            debug.log(ok);
             let mut class = [0u16; 128];
             let class_len = GetClassNameW(icon.hwnd, &mut class);
             let class = wide::from_wide(&class[..class_len.max(0) as usize]);
@@ -729,16 +729,14 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
             } else {
                 WPARAM(coordinates)
             };
-            // log::debug(format!("sss"));
-            let temp = if class.contains("Electron") || class.contains("NotifyIcon") {true}else{false};
-            log::debug(format!("{}", temp));
+            let temp = if class.contains("WPFTaskbarIcon") || class.contains("NotifyIcon") {true}else{false};
+            debug.log(temp);
             let _ = PostMessageW(
                 icon.hwnd,
                 icon.callback,
                 context_param,
                 LPARAM(WM_CONTEXTMENU as isize),
             );
-            let _ = SetForegroundWindow(icon.hwnd);
             true }
         else {
             PostMessageW(
@@ -925,6 +923,7 @@ unsafe extern "system" fn collect_menu_windows(hwnd: HWND, lparam: LPARAM) -> wi
     windows.push(hwnd);
     windows::Win32::Foundation::BOOL(1)
 }
+
 
 
 
