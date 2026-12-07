@@ -443,7 +443,6 @@ impl StatusWindow {
     /// 收起。
     pub fn hide(&mut self) {
         self.popup_hover_index = None;
-        self.popup_triggered_at = None;
         self.hide_tooltip();
         self.visible = false;
         window::hide(self.hwnd);
@@ -600,7 +599,7 @@ impl StatusWindow {
                             .popup_triggered_at
                             .map(|(last_index, at)| {
                                 last_index != index
-                                    || at.elapsed() >= std::time::Duration::from_millis(600)
+                                    || at.elapsed() >= std::time::Duration::from_millis(3000)
                             })
                             .unwrap_or(true);
                         if allowed {
@@ -637,7 +636,6 @@ impl StatusWindow {
     pub fn on_mouse_leave(&mut self, graphics: &GraphicsContext, settings: &Settings) {
         self.tracking_leave = false;
         self.popup_hover_index = None;
-        self.popup_triggered_at = None;
         self.hide_tooltip();
         if self.hover.is_some() {
             self.hover = None;
@@ -1547,6 +1545,7 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
 
 
 
