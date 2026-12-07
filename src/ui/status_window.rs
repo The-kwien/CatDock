@@ -173,7 +173,6 @@ pub struct StatusWindow {
     volume_open: bool,
     volume_drag: bool,
     last_device_poll: Instant,
-    menu_restore_at: Option<Instant>,
     moving: bool,
     tooltip_hwnd: Option<HWND>,
     tooltip_surface: Option<LayeredSurface>,
@@ -276,7 +275,6 @@ impl StatusWindow {
             volume_open: false,
             volume_drag: false,
             last_device_poll: Instant::now(),
-            menu_restore_at: None,
             moving: false,
             tooltip_hwnd,
             tooltip_surface,
@@ -394,12 +392,7 @@ impl StatusWindow {
             }
         }
 
-        if let Some(until) = self.menu_restore_at {
-            if Instant::now() >= until {
-                self.menu_restore_at = None;
-                window::set_topmost(self.hwnd, true);
-            }
-        }        let clock = Clock::now();
+        let clock = Clock::now();
         let ime = ime::current();
         let mut repaint = false;
         if clock != self.clock {
@@ -1497,6 +1490,7 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
 
 
 

@@ -712,21 +712,6 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
             let _ = GetCursorPos(&mut point);
             let coordinates = ((point.x as u32 & 0xFFFF)
                 | ((point.y as u32 & 0xFFFF) << 16)) as usize;
-            if class.contains("WPFTaskbarIcon") {
-                // WPF TaskbarIcon 已经在右键序列里处理过，不再发按下/抬起，
-                // 只发一次上下文消息，避免菜单被打开两次后立刻关闭。
-                let _ = PostMessageW(
-                    icon.hwnd,
-                    icon.callback,
-                    WPARAM(coordinates),
-                    LPARAM(WM_CONTEXTMENU as isize),
-                );
-                for _ in 0..10 {
-                    std::thread::sleep(std::time::Duration::from_millis(30));
-                    promote_context_menu(icon.hwnd);
-                }
-                return true;
-            }
             let _ = PostMessageW(
                 icon.hwnd,
                 icon.callback,
@@ -752,6 +737,8 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
                 context_param,
                 LPARAM(WM_CONTEXTMENU as isize),
             );
+            std::thread::sleep(std::time::Duration::from_millis(80));
+            promote_context_menu(icon.hwnd);
             true
         } else {
             PostMessageW(
@@ -938,6 +925,9 @@ unsafe extern "system" fn collect_menu_windows(hwnd: HWND, lparam: LPARAM) -> wi
     windows.push(hwnd);
     windows::Win32::Foundation::BOOL(1)
 }
+
+
+
 
 
 
