@@ -166,7 +166,6 @@ pub struct StatusWindow {
     tray_open: bool,
     hover: Option<StatusHit>,
     popup_hover_index: Option<usize>,
-    popup_triggered_at: Option<(usize, Instant)>,
     ime: ime::ImeState,
     clock: Clock,
     wifi_signal: u8,
@@ -271,7 +270,6 @@ impl StatusWindow {
             tray_open: false,
             hover: None,
             popup_hover_index: None,
-            popup_triggered_at: None,
             ime,
             clock,
             wifi_signal: 0,
@@ -398,7 +396,27 @@ impl StatusWindow {
             }
         }
 
-        let clock = Clock::now();
+        if let Some(index) = self.popup_hover_index {
+            let cursor = window::cursor_position();
+            let rect = window::window_rect(self.hwnd);
+            let still_in_cell = self
+                .layout(settings)
+                .cells
+                .get(index)
+                .map(|cell| {
+                    Rect::from_xywh(
+                        rect.left + cell.left,
+                        rect.top + cell.top,
+                        cell.width(),
+                        cell.height(),
+                    )
+                    .contains(cursor)
+                })
+                .unwrap_or(false);
+            if !still_in_cell {
+                self.popup_hover_index = None;
+            }
+        }        let clock = Clock::now();
         let ime = ime::current();
         let mut repaint = false;
         if clock != self.clock {
@@ -595,18 +613,8 @@ impl StatusWindow {
             if entered_tray {
                 if let StatusHit::Tray(index) = hit {
                     if let Some(icon) = self.tray_icons.get(index) {
-                        let allowed = self
-                            .popup_triggered_at
-                            .map(|(last_index, at)| {
-                                last_index != index
-                                    || at.elapsed() >= std::time::Duration::from_millis(3000)
-                            })
-                            .unwrap_or(true);
-                        if allowed {
-                            let anchor = window::cursor_position();
-                            tray_icons::trigger_tray_popup(icon, anchor);
-                            self.popup_triggered_at = Some((index, Instant::now()));
-                        }
+                        let anchor = window::cursor_position();
+                        tray_icons::trigger_tray_popup(icon, anchor);
                     }
                 }
             }
@@ -635,7 +643,27 @@ impl StatusWindow {
     /// 鼠标离开。
     pub fn on_mouse_leave(&mut self, graphics: &GraphicsContext, settings: &Settings) {
         self.tracking_leave = false;
-        self.popup_hover_index = None;
+        if let Some(index) = self.popup_hover_index {
+            let cursor = window::cursor_position();
+            let window_rect = window::window_rect(self.hwnd);
+            let still_in_cell = self
+                .layout(settings)
+                .cells
+                .get(index)
+                .map(|cell| {
+                    Rect::from_xywh(
+                        window_rect.left + cell.left,
+                        window_rect.top + cell.top,
+                        cell.width(),
+                        cell.height(),
+                    )
+                    .contains(cursor)
+                })
+                .unwrap_or(false);
+            if !still_in_cell {
+                self.popup_hover_index = None;
+            }
+        }
         self.hide_tooltip();
         if self.hover.is_some() {
             self.hover = None;
@@ -1545,6 +1573,7 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
 
 
 
