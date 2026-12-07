@@ -112,6 +112,9 @@ impl AddAppWindow {
         })
     }
 
+    pub fn is_manager_mode(&self) -> bool { self.manager_mode }
+    pub fn manager_collection(&self) -> usize { self.manager_collection }
+
     /// 设置已安装程序选择结果。
     pub fn set_target(&mut self, label: &str, target: &str) {
         self.draft.label = label.to_string();
@@ -635,6 +638,7 @@ fn hit_control(layout: &AddAppLayout, point: Point) -> Option<Rect> {
     }
     None
 }
+
 
 
 

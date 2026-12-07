@@ -4,7 +4,7 @@
 //! 字体与圆角风格；菜单项与业务动作之间通过 [`MenuCommand`] 映射。
 
 use crate::render::menu_view::MenuItem;
-use crate::ui::events::AppManagerAction;
+use crate::ui::events::{AppCollectionAction, AppManagerAction};
 
 /// 菜单动作。
 #[derive(Clone, Debug)]
@@ -65,6 +65,11 @@ pub enum MenuCommand {
     OpenMoveMenu { index: usize },
     /// 把固定图标移动到指定位置。
     MoveItem { from: usize, to: usize },
+    /// 应用管理集合动作。
+    AppCollection {
+        index: usize,
+        action: AppCollectionAction,
+    },
     /// 设置添加窗口目标。
     SetAddTarget { label: String, target: String },
     /// 应用管理项目动作。
@@ -115,6 +120,10 @@ impl MenuCommand {
             MenuCommand::MoveItem { from, to } => UiEvent::MoveItem {
                 from: *from,
                 to: *to,
+            },
+            MenuCommand::AppCollection { index, action } => UiEvent::AppCollectionAction {
+                index: *index,
+                action: *action,
             },
             MenuCommand::SetAddTarget { label, target } => UiEvent::SetAddTarget {
                 label: label.clone(),
@@ -194,6 +203,7 @@ impl MenuBuilder {
         self.commands.push(Some(command));
     }
 }
+
 
 
 

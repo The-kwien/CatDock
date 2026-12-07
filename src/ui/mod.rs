@@ -10,6 +10,7 @@
 
 pub mod add_app_window;
 pub mod app_manager_window;
+pub mod installed_apps_window;
 pub mod cat;
 pub mod confirm_window;
 pub mod dock_window;
@@ -21,4 +22,5 @@ pub mod settings_window;
 pub mod status_window;
 pub mod subdock_window;
 pub mod window_list;
+
 

@@ -1,4 +1,4 @@
-﻿//! 应用管理合集窗口。
+//! 应用管理合集窗口。
 
 use std::time::Instant;
 
@@ -70,6 +70,8 @@ pub struct AppManagerWindow {
     visible: bool,
     bounce: Option<(usize, Instant)>,
     caret_visible: bool,
+    renaming: Option<usize>,
+    rename_text: String,
 }
 
 impl AppManagerWindow {
@@ -108,12 +110,19 @@ impl AppManagerWindow {
             visible: false,
             bounce: None,
             caret_visible: true,
+            renaming: None,
+            rename_text: String::new(),
         })
     }
 
     pub fn hwnd(&self) -> HWND { self.hwnd }
     pub fn is_visible(&self) -> bool { self.visible }
     pub fn selected_collection(&self) -> usize { self.selected }
+    pub fn clamp_selected(&mut self, count: usize) {
+        if self.selected >= count {
+            self.selected = count.saturating_sub(1);
+        }
+    }
     pub fn show(&mut self, graphics: &GraphicsContext, settings: &Settings) {
         self.visible = true;
         self.search_focus = false;
@@ -259,7 +268,12 @@ impl AppManagerWindow {
         for (index, rect) in layout.collections.iter().enumerate() {
             let collection = &settings.app_manager.collections[index];
             if index == self.selected { painter.fill_rounded(*rect, 8.0*s, palette.accent.with_alpha(45)); }
-            painter.text(&collection.name, &formats.body, rect.inset(10.0*s, 2.0*s), palette.text, TextAlign::Leading);
+            if self.renaming == Some(index) {
+                painter.fill_rounded(rect.inset(2.0*s, 3.0*s), 6.0*s, Color::rgb(39, 43, 57));
+                painter.text(&self.rename_text, &formats.body, rect.inset(10.0*s, 2.0*s), palette.text, TextAlign::Leading);
+            } else {
+                painter.text(&collection.name, &formats.body, rect.inset(10.0*s, 2.0*s), palette.text, TextAlign::Leading);
+            }
         }
         painter.text("+ 新建集合", &formats.body, layout.new_collection, palette.accent, TextAlign::Leading);
         let content_bottom = layout.content.bottom;
@@ -312,7 +326,37 @@ impl AppManagerWindow {
         Vec::new()
     }
 
+    pub fn begin_rename(&mut self, index: usize, graphics: &GraphicsContext, settings: &Settings) {
+        if let Some(collection) = settings.app_manager.collections.get(index) {
+            self.renaming = Some(index);
+            self.rename_text = collection.name.clone();
+            self.search_focus = false;
+            window::activate(self.hwnd);
+            self.render(graphics, settings);
+        }
+    }
+
+    fn commit_rename(&mut self, settings: &mut Settings) -> bool {
+        if let Some(index) = self.renaming.take() {
+            if let Some(collection) = settings.app_manager.collections.get_mut(index) {
+                if !self.rename_text.trim().is_empty() {
+                    collection.name = self.rename_text.trim().to_string();
+                    self.rename_text.clear();
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     pub fn on_char(&mut self, graphics: &GraphicsContext, settings: &Settings, ch: char) -> Vec<UiEvent> {
+        if self.renaming.is_some() {
+            if !ch.is_control() {
+                self.rename_text.push(ch);
+                self.render(graphics, settings);
+            }
+            return Vec::new();
+        }
         if self.search_focus && !ch.is_control() {
             self.search.push(ch);
             self.caret_visible = true;
@@ -323,7 +367,28 @@ impl AppManagerWindow {
         Vec::new()
     }
 
-    pub fn on_key(&mut self, graphics: &GraphicsContext, settings: &Settings, key: u16) -> Vec<UiEvent> {
+    pub fn on_key(&mut self, graphics: &GraphicsContext, settings: &mut Settings, key: u16) -> Vec<UiEvent> {
+        if self.renaming.is_some() {
+            match key {
+                0x08 => {
+                    self.rename_text.pop();
+                    self.render(graphics, settings);
+                }
+                0x0D => {
+                    if self.commit_rename(settings) {
+                        self.render(graphics, settings);
+                        return vec![UiEvent::SettingsChanged];
+                    }
+                }
+                0x1B => {
+                    self.renaming = None;
+                    self.rename_text.clear();
+                    self.render(graphics, settings);
+                }
+                _ => {}
+            }
+            return Vec::new();
+        }
         if self.search_focus {
             if key == 0x08 { self.search.pop(); }
             if key == 0x1B { self.search_focus = false; self.search.clear(); }
@@ -350,7 +415,15 @@ impl AppManagerWindow {
                 self.render(graphics, settings);
                 return vec![UiEvent::SortAppManager];
             }
-            Hit::Collection(index) => { self.selected = index; self.scroll = 0.0; self.search_focus = false; self.render(graphics, settings); }
+            Hit::Collection(index) => {
+                if self.renaming.is_some() {
+                    self.commit_rename(settings);
+                }
+                self.selected = index;
+                self.scroll = 0.0;
+                self.search_focus = false;
+                self.render(graphics, settings);
+            }
             Hit::NewCollection => return vec![UiEvent::AddAppCollection],
             Hit::Item(index) => {
                 if let Some(item) = settings.app_manager.collections.get_mut(self.selected).and_then(|c| c.items.get_mut(index)) {
@@ -412,10 +485,15 @@ impl AppManagerWindow {
     pub fn on_rbutton_up(&self, settings: &Settings, x: i32, y: i32) -> Option<UiEvent> {
         match self.hit(settings, Point::new(x as f32, y as f32)) {
             Hit::Item(index) => Some(UiEvent::ShowAppManagerMenu { collection: self.selected, index, x, y }),
+            Hit::Collection(index) => Some(UiEvent::ShowAppCollectionMenu { index, x, y }),
             _ => None,
         }
     }
 }
+
+
+
+
 
 
 

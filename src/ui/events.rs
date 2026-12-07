@@ -20,6 +20,13 @@ pub enum AppManagerAction {
     Properties,
 }
 
+/// 应用管理集合动作。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppCollectionAction {
+    Rename,
+    Delete,
+}
+
 /// 由界面产生、需要 App 处理的事件。
 #[derive(Clone, Debug)]
 pub enum UiEvent {
@@ -151,6 +158,21 @@ pub enum UiEvent {
     },
     /// 打开系统已安装程序选择器。
     PickInstalledApp,
+    /// 关闭已安装程序选择器。
+    CloseInstalledApps,
+    /// 添加多个已安装程序。
+    AddInstalledApps(Vec<ItemDraft>),
+    /// 显示集合右键菜单。
+    ShowAppCollectionMenu {
+        index: usize,
+        x: i32,
+        y: i32,
+    },
+    /// 集合动作。
+    AppCollectionAction {
+        index: usize,
+        action: AppCollectionAction,
+    },
     /// 已安装程序选择结果。
     SetAddTarget { label: String, target: String },
     /// 执行应用管理项目动作。
@@ -213,6 +235,8 @@ pub enum UiEvent {
     /// 联系作者（打开邮件客户端）。
     ContactAuthor,
 }
+
+
 
 
 
