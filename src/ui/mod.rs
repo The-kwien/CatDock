@@ -1,4 +1,4 @@
-//! UI 层：窗口与交互。
+﻿//! UI 层：窗口与交互。
 //!
 //! - [`dock_window`]：主 Dock 窗口；
 //! - [`subdock_window`]：子 Dock（抽屉）窗口；
@@ -9,6 +9,7 @@
 //! - [`events`]：窗口产生的界面事件。
 
 pub mod add_app_window;
+pub mod app_manager_window;
 pub mod cat;
 pub mod confirm_window;
 pub mod dock_window;
@@ -20,3 +21,4 @@ pub mod settings_window;
 pub mod status_window;
 pub mod subdock_window;
 pub mod window_list;
+

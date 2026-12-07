@@ -46,6 +46,8 @@ pub enum ComponentKind {
     ThisPc,
     /// 回收站。
     RecycleBin,
+    /// 应用管理合集。
+    AppManager,
 }
 
 impl Default for ComponentKind {
@@ -57,8 +59,8 @@ impl Default for ComponentKind {
 
 impl ComponentKind {
     /// 全部组件，按「添加项目」窗口中的显示顺序排列。
-    pub const ALL: [ComponentKind; 3] =
-        [Self::StartMenu, Self::ThisPc, Self::RecycleBin];
+    pub const ALL: [ComponentKind; 4] =
+        [Self::StartMenu, Self::ThisPc, Self::RecycleBin, Self::AppManager];
 
     /// 显示名称。
     pub fn label(&self) -> &'static str {
@@ -66,6 +68,7 @@ impl ComponentKind {
             Self::StartMenu => "开始菜单",
             Self::ThisPc => "此电脑",
             Self::RecycleBin => "垃圾桶",
+            Self::AppManager => "应用合集",
         }
     }
 
@@ -75,6 +78,7 @@ impl ComponentKind {
             Self::StartMenu => crate::icons::builtin::START_MENU,
             Self::ThisPc => crate::icons::builtin::THIS_PC,
             Self::RecycleBin => crate::icons::builtin::RECYCLE_BIN,
+            Self::AppManager => crate::icons::builtin::APPS,
         }
     }
 
@@ -87,6 +91,7 @@ impl ComponentKind {
             Self::StartMenu => "shell:AppsFolder",
             Self::ThisPc => "shell:MyComputerFolder",
             Self::RecycleBin => "shell:RecycleBinFolder",
+            Self::AppManager => "appmanager://",
         }
     }
 }
@@ -176,6 +181,8 @@ pub struct ItemSettings {
     pub temporary: bool,
     /// 分组子项。
     pub children: Vec<ChildSettings>,
+    /// 启动次数（应用管理排序使用）。
+    pub launch_count: u64,
 }
 
 impl Default for ItemSettings {
@@ -197,6 +204,7 @@ impl Default for ItemSettings {
             manage_all_windows: true,
             temporary: false,
             children: Vec::new(),
+            launch_count: 0,
         }
     }
 }
@@ -384,6 +392,7 @@ impl ItemDraft {
             manage_all_windows: self.manage_all_windows,
             temporary: false,
             children: Vec::new(),
+            launch_count: 0,
         }
     }
 }
@@ -454,4 +463,5 @@ mod tests {
         }
     }
 }
+
 

@@ -1,4 +1,4 @@
-﻿//! 应用层：把各个子系统组装成可运行的程序。
+//! 应用层：把各个子系统组装成可运行的程序。
 //!
 //! - [`context`]：保存全局 App 指针，供窗口过程回调；
 //! - [`window_proc`]：唯一的窗口过程函数，把消息转发给 App；
@@ -41,6 +41,7 @@ use crate::render::palette::Palette;
 use crate::settings::model::Settings;
 use crate::settings::store::SettingsStore;
 use crate::ui::add_app_window::AddAppWindow;
+use crate::ui::app_manager_window::AppManagerWindow;
 use crate::ui::dock_window::DockWindow;
 use crate::ui::confirm_window::ConfirmWindow;
 use crate::ui::events::UiEvent;
@@ -81,6 +82,8 @@ pub struct App {
     settings_window: Option<SettingsWindow>,
     /// 「添加项目」窗口（首次打开时创建）。
     add_window: Option<AddAppWindow>,
+    /// 应用管理窗口。
+    app_manager: Option<AppManagerWindow>,
     /// 「添加项目」确认后的插入位置（`None` 表示追加到末尾）。
     add_insert_at: Option<usize>,
     /// 当前打开的右键菜单（非模态，窗口复用一个）。
@@ -152,6 +155,7 @@ impl App {
             dock,
             settings_window: None,
             add_window: None,
+            app_manager: None,
             add_insert_at: None,
             menu: None,
             confirm: None,
@@ -215,6 +219,9 @@ impl App {
             self.taskbar_hidden = false;
         }
         if let Some(mut win) = self.add_window.take() {
+            win.destroy();
+        }
+        if let Some(mut win) = self.app_manager.take() {
             win.destroy();
         }
         if let Some(mut menu) = self.menu.take() {
@@ -714,6 +721,16 @@ impl App {
                         win.on_mouse_leave(&self.graphics, &self.settings);
                     }
                 }
+                if self
+                    .app_manager
+                    .as_ref()
+                    .map(|win| win.hwnd() == hwnd)
+                    .unwrap_or(false)
+                {
+                    if let Some(win) = self.app_manager.as_mut() {
+                        win.on_mouse_leave(&self.graphics, &self.settings);
+                    }
+                }
                 self.dock.pump(&self.graphics);
                 Some(LRESULT(0))
             }
@@ -745,6 +762,17 @@ impl App {
                             self.handle_events(vec![event]);
                         }
                     }
+                } else if self
+                    .app_manager
+                    .as_ref()
+                    .map(|win| win.hwnd() == hwnd)
+                    .unwrap_or(false)
+                {
+                    if let Some(win) = self.app_manager.as_ref() {
+                        if let Some(event) = win.on_rbutton_up(&self.settings, x, y) {
+                            self.handle_events(vec![event]);
+                        }
+                    }
                 }
                 Some(LRESULT(0))
             }
@@ -770,6 +798,16 @@ impl App {
                     }
                 } else if hwnd == self.dock.hwnd() {
                     self.dock.on_mouse_wheel()
+                } else if self
+                    .app_manager
+                    .as_ref()
+                    .map(|win| win.hwnd() == hwnd)
+                    .unwrap_or(false)
+                {
+                    match self.app_manager.as_mut() {
+                        Some(win) => win.on_mouse_wheel(&self.graphics, &self.settings, delta),
+                        None => Vec::new(),
+                    }
                 } else {
                     Vec::new()
                 };
@@ -870,6 +908,20 @@ impl App {
                     Vec::new()
                 };
                 self.handle_events(add_events);
+                let manager_events = if self
+                    .app_manager
+                    .as_ref()
+                    .map(|win| win.hwnd() == hwnd && win.is_visible())
+                    .unwrap_or(false)
+                {
+                    self.app_manager
+                        .as_mut()
+                        .map(|win| win.on_char(&self.graphics, &self.settings, ch))
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                self.handle_events(manager_events);
                 // 设置窗口的文本行（颜色暂停列表）。
                 let settings_events = if self
                     .settings_window
@@ -903,6 +955,21 @@ impl App {
                     Vec::new()
                 };
                 self.handle_events(add_events);
+                let manager_events = if self
+                    .app_manager
+                    .as_ref()
+                    .map(|win| win.hwnd() == hwnd && win.is_visible())
+                    .unwrap_or(false)
+                {
+                    let key = wparam.0 as u32;
+                    self.app_manager
+                        .as_mut()
+                        .map(|win| win.on_key(&self.graphics, &self.settings, key as u16))
+                        .unwrap_or_default()
+                } else {
+                    Vec::new()
+                };
+                self.handle_events(manager_events);
                 let settings_events = if self
                     .settings_window
                     .as_ref()
@@ -957,6 +1024,13 @@ impl App {
                     .unwrap_or(false)
                 {
                     self.close_add_window();
+                } else if self
+                    .app_manager
+                    .as_ref()
+                    .map(|win| win.hwnd() == hwnd)
+                    .unwrap_or(false)
+                {
+                    self.close_app_manager();
                 }
                 Some(LRESULT(0))
             }
@@ -984,6 +1058,11 @@ impl App {
         self.dock.pump(&self.graphics);
         if let Some(win) = self.settings_window.as_mut() {
             win.apply_settings(&self.graphics, &self.settings);
+        }
+        if let Some(win) = self.app_manager.as_mut() {
+            if win.is_visible() {
+                win.apply_settings(&self.graphics, &self.settings);
+            }
         }
     }
 
@@ -1126,7 +1205,36 @@ impl App {
             UiEvent::AddGroup => self.add_group(),
             UiEvent::AddItem(draft) => self.add_draft(draft),
             UiEvent::UpdateItem { index, draft } => self.update_draft(index, draft),
+            UiEvent::UpdateAppManagerItem { collection, index, draft } => self.update_app_manager_item(collection, index, draft),
             UiEvent::CloseAddItem => self.close_add_window(),
+            UiEvent::OpenAppManagerAdd => self.open_manager_add(),
+            UiEvent::AddAppManagerItem(draft) => self.add_app_manager_draft(draft),
+            UiEvent::AddAppCollection => {
+                let id = self.settings.app_manager.collections.iter().map(|c| c.id).max().unwrap_or(0) + 1;
+                let name = format!("集合 {}", self.settings.app_manager.collections.len() + 1);
+                self.settings.app_manager.collections.push(crate::settings::model::AppCollection { id, name, items: Vec::new() });
+                if let Some(win) = self.app_manager.as_mut() { win.show(&self.graphics, &self.settings); }
+                self.save_settings();
+            }
+            UiEvent::SortAppManager => self.save_settings(),
+            UiEvent::CloseAppManager => self.close_app_manager(),
+            UiEvent::ShowAppManagerMenu { collection, index, x: _, y: _ } => {
+                let mut builder = MenuBuilder::new();
+                builder.item("以管理员方式打开", MenuCommand::AppManager { collection, index, action: crate::ui::events::AppManagerAction::LaunchAdmin });
+                builder.item("在资源管理器中打开", MenuCommand::AppManager { collection, index, action: crate::ui::events::AppManagerAction::Explorer });
+                builder.item("添加到 Dock", MenuCommand::AppManager { collection, index, action: crate::ui::events::AppManagerAction::AddToDock });
+                builder.separator();
+                builder.item("移除", MenuCommand::AppManager { collection, index, action: crate::ui::events::AppManagerAction::Remove });
+                builder.separator();
+                builder.item("属性", MenuCommand::AppManager { collection, index, action: crate::ui::events::AppManagerAction::Properties });
+                builder.item("重命名", MenuCommand::AppManager { collection, index, action: crate::ui::events::AppManagerAction::Rename });
+                builder.item("修改项目", MenuCommand::AppManager { collection, index, action: crate::ui::events::AppManagerAction::Edit });
+                self.open_menu(builder.build());
+            }
+            UiEvent::AppManagerAction { collection, index, action } => {
+                self.apply_app_manager_action(collection, index, action);
+            }
+
             UiEvent::ChangeIcon(index) => self.change_icon(index, false),
             UiEvent::SetCustomIcon(index) => self.change_icon(index, true),
             UiEvent::RemoveItem(index) => self.confirm_remove(index),
@@ -1196,6 +1304,7 @@ impl App {
     /// 执行内置组件（开始菜单 / 此电脑 / 垃圾桶）。
     fn launch_component(&mut self, component: ComponentKind) {
         match component {
+            ComponentKind::AppManager => self.open_app_manager(),
             ComponentKind::StartMenu => {
                 if let Err(err) = crate::platform::shell::open_start_menu() {
                     log::error(format!("{err}"));
@@ -1262,6 +1371,158 @@ impl App {
             TrayEvent::RightClick => self.show_tray_menu(),
             TrayEvent::Ignored => {}
         }
+    }
+
+    /// 打开应用管理窗口。
+    fn open_app_manager(&mut self) {
+        if self.app_manager.is_none() {
+            match AppManagerWindow::new(&self.graphics, &self.settings) {
+                Ok(win) => self.app_manager = Some(win),
+                Err(err) => {
+                    log::error(format!("创建应用管理窗口失败: {err}"));
+                    return;
+                }
+            }
+        }
+        self.hide_subdock();
+        if let Some(win) = self.app_manager.as_mut() {
+            win.show(&self.graphics, &self.settings);
+        }
+    }
+
+    fn open_manager_edit(&mut self, collection: usize, index: usize) {
+        let Some(item) = self
+            .settings
+            .app_manager
+            .collections
+            .get(collection)
+            .and_then(|c| c.items.get(index))
+            .cloned()
+        else {
+            return;
+        };
+        if self.add_window.is_none() {
+            match AddAppWindow::new(&self.graphics, &self.settings) {
+                Ok(win) => self.add_window = Some(win),
+                Err(err) => {
+                    log::error(format!("创建应用管理编辑窗口失败: {err}"));
+                    return;
+                }
+            }
+        }
+        if let Some(win) = self.add_window.as_mut() {
+            win.show_edit_for_manager(collection, index, &item, &self.graphics, &self.settings);
+        }
+    }
+
+    fn update_app_manager_item(&mut self, collection: usize, index: usize, draft: ItemDraft) {        let Some(target) = self.settings.app_manager.collections.get_mut(collection) else {
+            return;
+        };
+        let Some(old) = target.items.get(index).cloned() else {
+            return;
+        };
+        let mut item = draft.to_item();
+        item.id = old.id;
+        item.launch_count = old.launch_count;
+        target.items[index] = item;
+        self.close_add_window();
+        self.save_settings();
+        if let Some(win) = self.app_manager.as_mut() {
+            win.apply_settings(&self.graphics, &self.settings);
+        }
+    }
+
+    fn apply_app_manager_action(
+        &mut self,
+        collection: usize,
+        index: usize,
+        action: crate::ui::events::AppManagerAction,
+    ) {
+        let Some(collection_data) = self.settings.app_manager.collections.get_mut(collection) else {
+            return;
+        };
+        let Some(item) = collection_data.items.get(index).cloned() else {
+            return;
+        };
+        match action {
+            crate::ui::events::AppManagerAction::LaunchAdmin => {
+                self.launch_target(
+                    &item.target,
+                    &item.args,
+                    &item.working_dir,
+                    true,
+                    item.allow_multiple,
+                    item.kind,
+                    false,
+                );
+            }
+            crate::ui::events::AppManagerAction::Remove => {
+                collection_data.items.remove(index);
+                self.save_settings();
+                if let Some(win) = self.app_manager.as_mut() {
+                    win.show(&self.graphics, &self.settings);
+                }
+            }
+            crate::ui::events::AppManagerAction::Explorer => {
+                if std::path::Path::new(&item.target).is_file() {
+                    let _ = std::process::Command::new("explorer.exe")
+                        .arg(format!("/select,{}", item.target))
+                        .spawn();
+                } else {
+                    let _ = crate::platform::shell::open_folder(&item.target);
+                }
+            }
+            crate::ui::events::AppManagerAction::Rename
+            | crate::ui::events::AppManagerAction::Edit => {
+                self.open_manager_edit(collection, index);
+            }
+            crate::ui::events::AppManagerAction::Properties => {
+                let text = format!(
+                    "名称：{}\n目标：{}\n类型：{:?}",
+                    item.label, item.target, item.kind
+                );
+                let wide = crate::platform::wide::to_wide(&text);
+                let title = crate::platform::wide::to_wide("属性");
+                unsafe {
+                    windows::Win32::UI::WindowsAndMessaging::MessageBoxW(
+                        self.dock.hwnd(),
+                        crate::platform::wide::pcwstr(&wide),
+                        crate::platform::wide::pcwstr(&title),
+                        windows::Win32::UI::WindowsAndMessaging::MB_OK
+                            | windows::Win32::UI::WindowsAndMessaging::MB_ICONINFORMATION,
+                    );
+                }
+            }
+            crate::ui::events::AppManagerAction::AddToDock => {
+                let mut item = item;
+                item.id = 0;
+                self.settings.items.push(item);
+                self.apply_settings_changed();
+            }
+        }
+    }
+
+    fn close_app_manager(&mut self) {
+        if let Some(win) = self.app_manager.as_mut() {
+            win.hide();
+        }
+    }
+
+    fn add_app_manager_draft(&mut self, draft: ItemDraft) {
+        let collection = self
+            .app_manager
+            .as_ref()
+            .map(|win| win.selected_collection())
+            .unwrap_or(0);
+        let Some(target) = self.settings.app_manager.collections.get_mut(collection) else {
+            return;
+        };
+        target.items.push(draft.to_item());
+        self.close_add_window();
+        if let Some(win) = self.app_manager.as_mut() {
+            win.show(&self.graphics, &self.settings);
+        }
+        self.save_settings();
     }
 
     /// 打开设置窗口。
@@ -1673,6 +1934,21 @@ impl App {
     }
 
     /// 关闭「添加项目」窗口。
+    fn open_manager_add(&mut self) {
+        if self.add_window.is_none() {
+            match AddAppWindow::new(&self.graphics, &self.settings) {
+                Ok(win) => self.add_window = Some(win),
+                Err(err) => {
+                    log::error(format!("创建应用管理添加窗口失败: {err}"));
+                    return;
+                }
+            }
+        }
+        if let Some(win) = self.add_window.as_mut() {
+            win.show_for_manager(&self.graphics, &self.settings);
+        }
+    }
+
     fn close_add_window(&mut self) {
         self.add_insert_at = None;
         if let Some(win) = self.add_window.as_mut() {
@@ -2299,6 +2575,15 @@ impl App {
                 let events = win.on_mouse_move(&self.graphics, &self.settings, x, y);
                 self.handle_events(events);
             }
+        } else if self
+            .app_manager
+            .as_ref()
+            .map(|win| win.hwnd() == hwnd)
+            .unwrap_or(false)
+        {
+            if let Some(win) = self.app_manager.as_mut() {
+                win.on_mouse_move(&self.graphics, &self.settings, x, y);
+            }
         }
     }
 
@@ -2359,6 +2644,11 @@ impl App {
                 return subdock.on_lbutton_up(x, y);
             }
         }
+        if let Some(win) = self.app_manager.as_mut() {
+            if hwnd == win.hwnd() {
+                return win.on_lbutton_up(&self.graphics, &mut self.settings, x, y);
+            }
+        }
         Vec::new()
     }
 }
@@ -2377,6 +2667,13 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
+
+
+
+
+
 
 
 

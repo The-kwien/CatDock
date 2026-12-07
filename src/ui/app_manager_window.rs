@@ -1,0 +1,310 @@
+﻿//! 应用管理合集窗口。
+
+use windows::Win32::Foundation::HWND;
+
+use crate::core::error::AppResult;
+use crate::core::geometry::{Point, Rect, Size};
+use crate::icons::library::IconLibrary;
+use crate::platform::surface::LayeredSurface;
+use crate::platform::{dpi, monitors, window};
+use crate::render::color::Color;
+use crate::render::graphics::GraphicsContext;
+use crate::render::painter::{Painter, TextAlign};
+use crate::render::palette::Palette;
+use crate::render::settings_view::ScaledFormats;
+use crate::settings::model::Settings;
+use crate::ui::events::UiEvent;
+
+/// 窗口类名。
+pub const CLASS_NAME: &str = "NxDockAppManager";
+const WIDTH: f32 = 1000.0;
+const HEIGHT: f32 = 680.0;
+const SIDEBAR: f32 = 190.0;
+const HEADER: f32 = 92.0;
+
+/// 布局。
+struct Layout {
+    panel: Rect,
+    close: Rect,
+    search: Rect,
+    add: Rect,
+    sort: Rect,
+    collections: Vec<Rect>,
+    new_collection: Rect,
+    content: Rect,
+    items: Vec<(usize, Rect, Rect)>,
+}
+
+/// 命中区域。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Hit {
+    Close,
+    Search,
+    Add,
+    Sort,
+    Collection(usize),
+    NewCollection,
+    Item(usize),
+    Background,
+}
+
+/// 应用管理窗口。
+pub struct AppManagerWindow {
+    hwnd: HWND,
+    surface: Option<LayeredSurface>,
+    dpi: u32,
+    scale: f32,
+    formats: Option<ScaledFormats>,
+    icons: IconLibrary,
+    selected: usize,
+    search: String,
+    search_focus: bool,
+    scroll: f32,
+    hover: Option<Hit>,
+    visible: bool,
+}
+
+impl AppManagerWindow {
+    pub fn new(graphics: &GraphicsContext, _settings: &Settings) -> AppResult<Self> {
+        window::register_class(CLASS_NAME, crate::app::window_proc::main_proc)?;
+        let dpi_value = monitors::primary().map(|m| m.dpi).unwrap_or(96);
+        let scale = dpi::scale_factor(dpi_value);
+        let size = Size::new(WIDTH * scale, HEIGHT * scale);
+        let work = monitors::primary_work_area();
+        let rect = Rect::from_xywh(
+            work.left + (work.width() - size.width).max(0.0) * 0.5,
+            work.top + (work.height() - size.height).max(0.0) * 0.5,
+            size.width,
+            size.height,
+        );
+        let hwnd = window::create_layered_popup(
+            CLASS_NAME,
+            "Cat Dock 应用管理",
+            rect,
+            None,
+            windows::Win32::UI::WindowsAndMessaging::WS_EX_TOPMOST,
+        )?;
+        let surface = LayeredSurface::new(hwnd, size.width as u32, size.height as u32, dpi_value)?;
+        Ok(Self {
+            hwnd,
+            surface: Some(surface),
+            dpi: dpi_value,
+            scale,
+            formats: Some(ScaledFormats::new(graphics, scale)),
+            icons: IconLibrary::new(128, 128),
+            selected: 0,
+            search: String::new(),
+            search_focus: false,
+            scroll: 0.0,
+            hover: None,
+            visible: false,
+        })
+    }
+
+    pub fn hwnd(&self) -> HWND { self.hwnd }
+    pub fn is_visible(&self) -> bool { self.visible }
+    pub fn selected_collection(&self) -> usize { self.selected }
+    pub fn show(&mut self, graphics: &GraphicsContext, settings: &Settings) {
+        self.visible = true;
+        self.search_focus = false;
+        window::show_normal(self.hwnd);
+        self.render(graphics, settings);
+    }
+    pub fn apply_settings(&mut self, graphics: &GraphicsContext, settings: &Settings) {
+        self.formats = Some(ScaledFormats::new(graphics, self.scale));
+        self.render(graphics, settings);
+    }
+
+    pub fn hide(&mut self) {
+        self.visible = false;
+        self.search_focus = false;
+        window::hide(self.hwnd);
+    }
+    pub fn destroy(&mut self) {
+        self.visible = false;
+        self.surface = None;
+        window::destroy(self.hwnd);
+    }
+
+    fn layout(&self, settings: &Settings) -> Layout {
+        let s = self.scale;
+        let panel = Rect::from_xywh(0.0, 0.0, WIDTH * s, HEIGHT * s);
+        let close = Rect::from_xywh((WIDTH - 40.0) * s, 15.0 * s, 26.0 * s, 26.0 * s);
+        let search = Rect::from_xywh(SIDEBAR * s + 20.0 * s, 18.0 * s, (WIDTH - SIDEBAR - 260.0) * s, 38.0 * s);
+        let add = Rect::from_xywh((WIDTH - 220.0) * s, 18.0 * s, 100.0 * s, 38.0 * s);
+        let sort = Rect::from_xywh((WIDTH - 112.0) * s, 18.0 * s, 92.0 * s, 38.0 * s);
+        let mut collections = Vec::new();
+        let mut y = HEADER * s + 8.0 * s;
+        for _ in 0..settings.app_manager.collections.len().min(12) {
+            collections.push(Rect::from_xywh(12.0 * s, y, (SIDEBAR - 24.0) * s, 34.0 * s));
+            y += 38.0 * s;
+        }
+        let new_collection = Rect::from_xywh(12.0 * s, y + 8.0 * s, (SIDEBAR - 24.0) * s, 34.0 * s);
+        let content = Rect::from_xywh(SIDEBAR * s + 20.0 * s, HEADER * s, (WIDTH - SIDEBAR - 40.0) * s, (HEIGHT - HEADER - 20.0) * s);
+        let icon = settings.app_manager.icon_size.max(24.0) * s;
+        let gap_x = settings.app_manager.gap_x.max(4.0) * s;
+        let gap_y = settings.app_manager.gap_y.max(4.0) * s;
+        let cell_w = icon + 28.0 * s;
+        let cell_h = icon + 30.0 * s;
+        let columns = ((content.width() / (cell_w + gap_x)).floor() as usize).max(1);
+        let items = self
+            .visible_indexes(settings)
+            .into_iter()
+            .enumerate()
+            .map(|(position, index)| {
+                let col = position % columns;
+                let row = position / columns;
+                let left = content.left + col as f32 * (cell_w + gap_x);
+                let top = content.top + row as f32 * (cell_h + gap_y) - self.scroll;
+                let rect = Rect::from_xywh(left, top, cell_w, cell_h);
+                let icon_rect = Rect::from_xywh(left + (cell_w - icon) * 0.5, top + 6.0 * s, icon, icon);
+                (index, rect, icon_rect)
+            })
+            .collect();
+        Layout { panel, close, search, add, sort, collections, new_collection, content, items }
+    }
+
+    fn visible_indexes(&self, settings: &Settings) -> Vec<usize> {
+        let Some(collection) = settings.app_manager.collections.get(self.selected) else { return Vec::new(); };
+        let needle = self.search.to_lowercase();
+        let mut indexes: Vec<usize> = collection.items.iter().enumerate()
+            .filter(|(_, item)| needle.is_empty() || item.label.to_lowercase().contains(&needle) || item.target.to_lowercase().contains(&needle))
+            .map(|(index, _)| index)
+            .collect();
+        let mode = settings.app_manager.sort_mode;
+        indexes.sort_by(|a, b| {
+            let left = &collection.items[*a];
+            let right = &collection.items[*b];
+            match mode {
+                1 => format!("{:?}", left.kind).cmp(&format!("{:?}", right.kind)),
+                2 => left.target.len().cmp(&right.target.len()),
+                3 => right.launch_count.cmp(&left.launch_count),
+                _ => left.label.to_lowercase().cmp(&right.label.to_lowercase()),
+            }
+        });
+        indexes
+    }
+
+    fn hit(&self, settings: &Settings, point: Point) -> Hit {
+        let l = self.layout(settings);
+        if l.close.contains(point) { return Hit::Close; }
+        if l.search.contains(point) { return Hit::Search; }
+        if l.add.contains(point) { return Hit::Add; }
+        if l.sort.contains(point) { return Hit::Sort; }
+        if l.new_collection.contains(point) { return Hit::NewCollection; }
+        for (index, rect) in l.collections.iter().enumerate() {
+            if rect.contains(point) { return Hit::Collection(index); }
+        }
+        for (index, _, _) in &l.items {
+            if l.items.iter().find(|(i, _, _)| i == index).map(|(_, rect, _)| rect.contains(point)).unwrap_or(false) {
+                return Hit::Item(*index);
+            }
+        }
+        Hit::Background
+    }
+
+    pub fn render(&mut self, graphics: &GraphicsContext, settings: &Settings) {
+        let Some(surface) = self.surface.as_ref() else { return; };
+        let Some(formats) = self.formats.as_ref() else { return; };
+        let palette = Palette::from_settings(settings);
+        let layout = self.layout(settings);
+        if surface.begin_frame().is_err() { return; }
+        let painter = Painter::new(surface.target(), graphics.dwrite());
+        let s = self.scale;
+        painter.fill_rounded(layout.panel, 18.0 * s, palette.panel_top);
+        painter.text("应用管理", &formats.title, Rect::from_xywh(20.0*s, 16.0*s, 220.0*s, 40.0*s), palette.text, TextAlign::Leading);
+        painter.fill_rounded(layout.search, 10.0*s, Color::rgb(255,255,255).with_alpha(18));
+        painter.text(if self.search.is_empty() { "搜索应用…" } else { &self.search }, &formats.body, layout.search.inset(12.0*s, 3.0*s), if self.search.is_empty() { palette.text.with_alpha(120) } else { palette.text }, TextAlign::Leading);
+        painter.fill_rounded(layout.add, 9.0*s, palette.accent);
+        painter.text("+ 添加", &formats.body, layout.add, Color::rgb(255,255,255), TextAlign::Center);
+        painter.fill_rounded(layout.sort, 9.0*s, Color::rgb(255,255,255).with_alpha(20));
+        painter.text("排序", &formats.body, layout.sort, palette.text, TextAlign::Center);
+        painter.text("×", &formats.title, layout.close, palette.text, TextAlign::Center);
+        painter.fill_rounded(Rect::from_xywh(0.0, 0.0, SIDEBAR*s, HEIGHT*s), 0.0, Color::rgb(255,255,255).with_alpha(10));
+        for (index, rect) in layout.collections.iter().enumerate() {
+            let collection = &settings.app_manager.collections[index];
+            if index == self.selected { painter.fill_rounded(*rect, 8.0*s, palette.accent.with_alpha(45)); }
+            painter.text(&collection.name, &formats.body, rect.inset(10.0*s, 2.0*s), palette.text, TextAlign::Leading);
+        }
+        painter.text("+ 新建集合", &formats.body, layout.new_collection, palette.accent, TextAlign::Leading);
+        let content_bottom = layout.content.bottom;
+        for (index, rect, icon_rect) in &layout.items {
+            if rect.top > content_bottom || rect.bottom < layout.content.top { continue; }
+            let Some(item) = settings.app_manager.collections.get(self.selected).and_then(|c| c.items.get(*index)) else { continue; };
+            let source = item.icon_path();
+            if let Some(bitmap) = self.icons.bitmap(surface.target(), surface.generation(), &source, item.icon_index, icon_rect.width() as u32) {
+                painter.bitmap(&bitmap, *icon_rect, 1.0);
+            } else {
+                painter.fill_rounded(*icon_rect, 8.0*s, palette.accent.with_alpha(80));
+            }
+            painter.text_clipped(&item.label, &formats.small, Rect::from_xywh(rect.left, icon_rect.bottom + 3.0*s, rect.width(), 20.0*s), palette.text, TextAlign::Center);
+        }
+        let _ = surface.end_frame();
+        let _ = self.dpi;
+    }
+
+    pub fn on_mouse_move(&mut self, graphics: &GraphicsContext, settings: &Settings, x: i32, y: i32) {
+        let hit = self.hit(settings, Point::new(x as f32, y as f32));
+        if self.hover != Some(hit) { self.hover = Some(hit); self.render(graphics, settings); }
+    }
+
+    pub fn on_mouse_leave(&mut self, graphics: &GraphicsContext, settings: &Settings) {
+        if self.hover.is_some() { self.hover = None; self.render(graphics, settings); }
+    }
+
+    pub fn on_mouse_wheel(&mut self, graphics: &GraphicsContext, settings: &Settings, delta: i32) -> Vec<UiEvent> {
+        self.scroll = (self.scroll - delta as f32 * 0.5).max(0.0);
+        self.render(graphics, settings);
+        Vec::new()
+    }
+
+    pub fn on_char(&mut self, graphics: &GraphicsContext, settings: &Settings, ch: char) -> Vec<UiEvent> {
+        if self.search_focus && !ch.is_control() { self.search.push(ch); self.render(graphics, settings); }
+        Vec::new()
+    }
+
+    pub fn on_key(&mut self, graphics: &GraphicsContext, settings: &Settings, key: u16) -> Vec<UiEvent> {
+        if self.search_focus {
+            if key == 0x08 { self.search.pop(); }
+            if key == 0x1B { self.search_focus = false; self.search.clear(); }
+            self.render(graphics, settings);
+        }
+        Vec::new()
+    }
+
+    pub fn on_lbutton_up(&mut self, graphics: &GraphicsContext, settings: &mut Settings, x: i32, y: i32) -> Vec<UiEvent> {
+        let hit = self.hit(settings, Point::new(x as f32, y as f32));
+        match hit {
+            Hit::Close => return vec![UiEvent::CloseAppManager],
+            Hit::Search => { self.search_focus = true; self.render(graphics, settings); }
+            Hit::Add => return vec![UiEvent::OpenAppManagerAdd],
+            Hit::Sort => {
+                settings.app_manager.sort_mode = (settings.app_manager.sort_mode + 1) % 4;
+                self.render(graphics, settings);
+                return vec![UiEvent::SortAppManager];
+            }
+            Hit::Collection(index) => { self.selected = index; self.scroll = 0.0; self.search_focus = false; self.render(graphics, settings); }
+            Hit::NewCollection => return vec![UiEvent::AddAppCollection],
+            Hit::Item(index) => {
+                if let Some(item) = settings.app_manager.collections.get_mut(self.selected).and_then(|c| c.items.get_mut(index)) {
+                    item.launch_count = item.launch_count.saturating_add(1);
+                    let event = UiEvent::Launch { target: item.target.clone(), args: item.args.clone(), working_dir: item.working_dir.clone(), run_as_admin: item.run_as_admin, allow_multiple: item.allow_multiple, kind: item.kind, component: None };
+                    return vec![UiEvent::SettingsChanged, event];
+                }
+            }
+            Hit::Background => { self.search_focus = false; }
+        }
+        Vec::new()
+    }
+
+    pub fn on_rbutton_up(&self, settings: &Settings, x: i32, y: i32) -> Option<UiEvent> {
+        match self.hit(settings, Point::new(x as f32, y as f32)) {
+            Hit::Item(index) => Some(UiEvent::ShowAppManagerMenu { collection: self.selected, index, x, y }),
+            _ => None,
+        }
+    }
+}
+
+
+
+

@@ -28,6 +28,56 @@ use crate::platform::shell;
 /// - v2：悬停只保留放大镜（默认关闭图标发光），移除运行指示点。
 pub const SETTINGS_VERSION: u32 = 3;
 
+/// 应用管理合集中的一个集合。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppCollection {
+    /// 集合 ID。
+    pub id: u64,
+    /// 集合名称。
+    pub name: String,
+    /// 集合内的入口。
+    pub items: Vec<ItemSettings>,
+}
+
+impl Default for AppCollection {
+    fn default() -> Self {
+        Self {
+            id: 1,
+            name: "首页".to_string(),
+            items: Vec::new(),
+        }
+    }
+}
+
+/// 应用管理窗口设置。
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppManagerSettings {
+    /// 图标尺寸。
+    pub icon_size: f32,
+    /// 水平间距。
+    pub gap_x: f32,
+    /// 垂直间距。
+    pub gap_y: f32,
+    /// 排序方式：0 名称，1 类型，2 大小，3 启动次数。
+    pub sort_mode: u8,
+    /// 集合列表。
+    pub collections: Vec<AppCollection>,
+}
+
+impl Default for AppManagerSettings {
+    fn default() -> Self {
+        Self {
+            icon_size: 52.0,
+            gap_x: 20.0,
+            gap_y: 24.0,
+            sort_mode: 0,
+            collections: vec![AppCollection::default()],
+        }
+    }
+}
+
 /// 根设置对象。
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -54,6 +104,8 @@ pub struct Settings {
     pub eye_care: EyeCareSettings,
     /// 第二状态栏设置。
     pub status_bar: StatusBarSettings,
+    /// 应用管理窗口设置。
+    pub app_manager: AppManagerSettings,
     /// Dock 图标项。
     pub items: Vec<ItemSettings>,
 }
@@ -73,6 +125,7 @@ impl Default for Settings {
             advanced: AdvancedSettings::default(),
             eye_care: EyeCareSettings::default(),
             status_bar: StatusBarSettings::default(),
+            app_manager: AppManagerSettings::default(),
             items: default_items(),
         }
     }
@@ -146,6 +199,29 @@ impl Settings {
         self.status_bar.opacity = clamp(self.status_bar.opacity, 0.25, 1.0);
         self.status_bar.layer = self.status_bar.layer.min(2);
         self.status_bar.hide_delay = clamp(self.status_bar.hide_delay, 0.2, 3.0);
+        self.app_manager.icon_size = clamp(self.app_manager.icon_size, 32.0, 96.0);
+        self.app_manager.gap_x = clamp(self.app_manager.gap_x, 4.0, 48.0);
+        self.app_manager.gap_y = clamp(self.app_manager.gap_y, 4.0, 48.0);
+        self.app_manager.sort_mode = self.app_manager.sort_mode.min(3);
+        if self.app_manager.collections.is_empty() {
+            self.app_manager.collections.push(AppCollection::default());
+        }
+        let mut used_collections = std::collections::HashSet::new();
+        let mut next_collection = 1u64;
+        for collection in &mut self.app_manager.collections {
+            if collection.id == 0 || !used_collections.insert(collection.id) {
+                while used_collections.contains(&next_collection) {
+                    next_collection += 1;
+                }
+                collection.id = next_collection;
+                used_collections.insert(collection.id);
+            }
+            next_collection = next_collection.max(collection.id + 1);
+            let mut used_items = std::collections::HashSet::new();
+            for item in &mut collection.items {
+                item.ensure_id(&mut used_items);
+            }
+        }
         self.appearance.cat_scale = clamp(self.appearance.cat_scale, 0.5, 2.0);
 
         self.eye_care.blue_light = clamp(self.eye_care.blue_light, 0.0, 100.0);
@@ -822,6 +898,8 @@ mod tests {
         );
     }
 }
+
+
 
 
 

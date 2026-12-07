@@ -1,4 +1,4 @@
-﻿//! UI 事件。
+//! UI 事件。
 //!
 //! 窗口层只负责把「用户做了什么」翻译成 [`UiEvent`]，由 [`crate::app::App`] 统一执行。
 //! 这样窗口代码不依赖 App，菜单、设置、子 Dock 之间也不会互相调用，保持单向依赖。
@@ -7,6 +7,18 @@ use windows::Win32::Foundation::HWND;
 
 use crate::core::geometry::Rect;
 use crate::dock::item::{ComponentKind, ItemDraft, ItemKind};
+
+/// 应用管理项目右键动作。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppManagerAction {
+    LaunchAdmin,
+    Remove,
+    Explorer,
+    AddToDock,
+    Rename,
+    Edit,
+    Properties,
+}
 
 /// 由界面产生、需要 App 处理的事件。
 #[derive(Clone, Debug)]
@@ -120,6 +132,35 @@ pub enum UiEvent {
         /// 修改后的草稿。
         draft: ItemDraft,
     },
+    /// 打开应用管理的添加项目窗口。
+    OpenAppManagerAdd,
+    /// 应用管理集合新增项目。
+    AddAppManagerItem(ItemDraft),
+    /// 新增应用管理集合。
+    AddAppCollection,
+    /// 切换应用管理排序。
+    SortAppManager,
+    /// 关闭应用管理窗口。
+    CloseAppManager,
+    /// 显示应用管理项目右键菜单。
+    ShowAppManagerMenu {
+        collection: usize,
+        index: usize,
+        x: i32,
+        y: i32,
+    },
+    /// 执行应用管理项目动作。
+    AppManagerAction {
+        collection: usize,
+        index: usize,
+        action: AppManagerAction,
+    },
+    /// 修改应用管理项目。
+    UpdateAppManagerItem {
+        collection: usize,
+        index: usize,
+        draft: ItemDraft,
+    },
     /// 添加分组（以选中的多个文件为子项）。
     AddGroup,
     /// 「添加项目」窗口确认，携带用户填写的草稿。
@@ -168,6 +209,9 @@ pub enum UiEvent {
     /// 联系作者（打开邮件客户端）。
     ContactAuthor,
 }
+
+
+
 
 
 

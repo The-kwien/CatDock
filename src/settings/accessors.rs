@@ -1,4 +1,4 @@
-﻿//! 设置字段描述。
+//! 设置字段描述。
 //!
 //! 设置界面与页面结构都通过「字段枚举」访问设置，而不是直接写 `settings.xxx.yyy`。
 //! 好处是：
@@ -521,6 +521,12 @@ pub enum FloatField {
     StatusBarOpacity,
     /// 第二状态栏自动隐藏延迟。
     StatusBarHideDelay,
+    /// 应用管理图标尺寸。
+    AppManagerIconSize,
+    /// 应用管理水平间距。
+    AppManagerGapX,
+    /// 应用管理垂直间距。
+    AppManagerGapY,
 }
 
 impl FloatField {
@@ -562,6 +568,9 @@ impl FloatField {
             FloatField::StatusBarScale => (0.7, 1.6, 0.05),
             FloatField::StatusBarOpacity => (0.25, 1.0, 0.01),
             FloatField::StatusBarHideDelay => (0.2, 3.0, 0.05),
+            FloatField::AppManagerIconSize => (32.0, 96.0, 2.0),
+            FloatField::AppManagerGapX => (4.0, 48.0, 2.0),
+            FloatField::AppManagerGapY => (4.0, 48.0, 2.0),
         }
     }
 
@@ -603,6 +612,9 @@ impl FloatField {
             FloatField::StatusBarScale => settings.status_bar.scale,
             FloatField::StatusBarOpacity => settings.status_bar.opacity,
             FloatField::StatusBarHideDelay => settings.status_bar.hide_delay,
+            FloatField::AppManagerIconSize => settings.app_manager.icon_size,
+            FloatField::AppManagerGapX => settings.app_manager.gap_x,
+            FloatField::AppManagerGapY => settings.app_manager.gap_y,
         }
     }
 
@@ -664,6 +676,9 @@ impl FloatField {
             FloatField::StatusBarScale => settings.status_bar.scale = snapped,
             FloatField::StatusBarOpacity => settings.status_bar.opacity = snapped,
             FloatField::StatusBarHideDelay => settings.status_bar.hide_delay = snapped,
+            FloatField::AppManagerIconSize => settings.app_manager.icon_size = snapped,
+            FloatField::AppManagerGapX => settings.app_manager.gap_x = snapped,
+            FloatField::AppManagerGapY => settings.app_manager.gap_y = snapped,
         }
     }
 
@@ -700,6 +715,9 @@ impl FloatField {
             FloatField::CatScale | FloatField::StatusBarScale | FloatField::StatusBarOpacity => format!("{:.0}%", value * 100.0),
             FloatField::ArrowSpeed => format!("{value:.2}×"),
             FloatField::StatusBarHideDelay => format!("{value:.1} s"),
+            FloatField::AppManagerIconSize => format!("{value:.0} px"),
+            FloatField::AppManagerGapX => format!("{value:.0} px"),
+            FloatField::AppManagerGapY => format!("{value:.0} px"),
         }
     }
 }

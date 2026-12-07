@@ -1,4 +1,4 @@
-﻿//! 设置页面结构。
+//! 设置页面结构。
 //!
 //! 页面是纯数据描述：每页由若干「行」组成，行里引用 [`BoolField`] / [`ChoiceField`] /
 //! [`FloatField`] / [`ActionField`]。设置窗口的布局与绘制都遍历这些描述完成，
@@ -29,13 +29,15 @@ pub enum PageId {
     General,
     /// 高级设置。
     Advanced,
+    /// 应用管理。
+    AppManager,
     /// 关于页面。
     About,
 }
 
 impl PageId {
     /// 全部页面按显示顺序排列。
-    pub fn all() -> [PageId; 11] {
+    pub fn all() -> [PageId; 12] {
         [
             PageId::Position,
             PageId::Behavior,
@@ -47,6 +49,7 @@ impl PageId {
             PageId::Sound,
             PageId::General,
             PageId::Advanced,
+            PageId::AppManager,
             PageId::About,
         ]
     }
@@ -64,6 +67,7 @@ impl PageId {
             PageId::Sound => "声音",
             PageId::General => "一般",
             PageId::Advanced => "高级",
+            PageId::AppManager => "应用管理",
             PageId::About => "关于",
         }
     }
@@ -488,6 +492,15 @@ pub fn build_page(id: PageId) -> Page {
                     "恢复为已保存的默认基线（含图标项）",
                     ActionField::ResetDefaults,
                 ),
+            ],
+        ),
+        PageId::AppManager => (
+            "应用管理窗口的图标尺寸、间距与排列。",
+            vec![
+                section("布局"),
+                slider("图标尺寸", "应用管理中的图标大小", FloatField::AppManagerIconSize),
+                slider("水平间距", "图标之间的水平距离", FloatField::AppManagerGapX),
+                slider("垂直间距", "图标行之间的距离", FloatField::AppManagerGapY),
             ],
         ),
         PageId::About => (

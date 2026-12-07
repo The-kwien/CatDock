@@ -1,9 +1,10 @@
-﻿//! 右键菜单 / 托盘菜单。
+//! 右键菜单 / 托盘菜单。
 //!
 //! 菜单由自绘弹层实现（[`crate::ui::menu_window`]），与设置窗口共用调色板、
 //! 字体与圆角风格；菜单项与业务动作之间通过 [`MenuCommand`] 映射。
 
 use crate::render::menu_view::MenuItem;
+use crate::ui::events::AppManagerAction;
 
 /// 菜单动作。
 #[derive(Clone, Debug)]
@@ -64,6 +65,12 @@ pub enum MenuCommand {
     OpenMoveMenu { index: usize },
     /// 把固定图标移动到指定位置。
     MoveItem { from: usize, to: usize },
+    /// 应用管理项目动作。
+    AppManager {
+        collection: usize,
+        index: usize,
+        action: AppManagerAction,
+    },
 }
 
 impl MenuCommand {
@@ -106,6 +113,15 @@ impl MenuCommand {
             MenuCommand::MoveItem { from, to } => UiEvent::MoveItem {
                 from: *from,
                 to: *to,
+            },
+            MenuCommand::AppManager {
+                collection,
+                index,
+                action,
+            } => UiEvent::AppManagerAction {
+                collection: *collection,
+                index: *index,
+                action: *action,
             },
         })
     }
@@ -172,5 +188,6 @@ impl MenuBuilder {
         self.commands.push(Some(command));
     }
 }
+
 
 

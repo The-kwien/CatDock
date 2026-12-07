@@ -51,6 +51,9 @@ pub struct AddAppWindow {
     tracking_leave: bool,
     /// 正在修改的项目下标；`None` 表示新增。
     edit_index: Option<usize>,
+    /// 是否添加到应用管理而不是 Dock。
+    manager_mode: bool,
+    manager_collection: usize,
 }
 
 impl AddAppWindow {
@@ -104,6 +107,8 @@ impl AddAppWindow {
             visible: false,
             tracking_leave: false,
             edit_index: None,
+            manager_mode: false,
+            manager_collection: 0,
         })
     }
 
@@ -120,6 +125,8 @@ impl AddAppWindow {
     /// 显示窗口，并重置为空白草稿。
     pub fn show(&mut self, graphics: &GraphicsContext, settings: &Settings) {
         self.edit_index = None;
+        self.manager_mode = false;
+        self.manager_collection = 0;
         self.draft = default_draft();
         self.draft.allow_multiple = !settings.behavior.single_instance;
         self.focus = Some(FieldId::Target);
@@ -166,6 +173,28 @@ impl AddAppWindow {
             ),
         );
         window::show_normal(self.hwnd);
+        self.render(graphics, settings);
+    }
+
+    /// 以「添加到应用管理」模式打开。
+    pub fn show_for_manager(&mut self, graphics: &GraphicsContext, settings: &Settings) {
+        self.show(graphics, settings);
+        self.manager_mode = true;
+        self.render(graphics, settings);
+    }
+
+    /// 以「修改应用管理项目」模式打开。
+    pub fn show_edit_for_manager(
+        &mut self,
+        collection: usize,
+        index: usize,
+        item: &crate::dock::item::ItemSettings,
+        graphics: &GraphicsContext,
+        settings: &Settings,
+    ) {
+        self.show_edit(index, item, graphics, settings);
+        self.manager_mode = true;
+        self.manager_collection = collection;
         self.render(graphics, settings);
     }
 
@@ -363,10 +392,16 @@ impl AddAppWindow {
         }
         if layout.confirm.contains(point) && self.draft.is_valid() {
             match self.edit_index {
+                Some(index) if self.manager_mode => events.push(UiEvent::UpdateAppManagerItem {
+                    collection: self.manager_collection,
+                    index,
+                    draft: self.draft.clone(),
+                }),
                 Some(index) => events.push(UiEvent::UpdateItem {
                     index,
                     draft: self.draft.clone(),
                 }),
+                None if self.manager_mode => events.push(UiEvent::AddAppManagerItem(self.draft.clone())),
                 None => events.push(UiEvent::AddItem(self.draft.clone())),
             }
         }
@@ -591,6 +626,8 @@ fn hit_control(layout: &AddAppLayout, point: Point) -> Option<Rect> {
     }
     None
 }
+
+
 
 
 

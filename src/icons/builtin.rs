@@ -18,6 +18,8 @@ pub const START_MENU: &str = "builtin://start-menu";
 pub const THIS_PC: &str = "builtin://this-pc";
 /// 垃圾桶组件图标。
 pub const RECYCLE_BIN: &str = "builtin://recycle-bin";
+/// 应用管理合集组件图标。
+pub const APPS: &str = "builtin://apps";
 
 /// 返回某个内置图标对应的 PNG 数据；不是内置图标时返回 `None`。
 pub fn image_bytes(source: &str) -> Option<&'static [u8]> {
@@ -27,6 +29,7 @@ pub fn image_bytes(source: &str) -> Option<&'static [u8]> {
         START_MENU => Some(include_bytes!("../data/component/start.png")),
         THIS_PC => Some(include_bytes!("../data/component/pc.png")),
         RECYCLE_BIN => Some(include_bytes!("../data/component/Recycle Bin.png")),
+        APPS => Some(include_bytes!("../data/component/apps.png")),
         _ => None,
     }
 }
@@ -77,7 +80,7 @@ mod tests {
     /// 所有默认图标都必须存在，避免图标加载时才在界面上出现空洞。
     #[test]
     fn all_default_icons_are_embedded() {
-        for source in [FOLDER, COMMAND, START_MENU, THIS_PC, RECYCLE_BIN] {
+        for source in [FOLDER, COMMAND, START_MENU, THIS_PC, RECYCLE_BIN, APPS] {
             let bytes = image_bytes(source).unwrap_or_else(|| panic!("缺少内置图标 {source}"));
             assert!(bytes.len() > 1024, "内置图标 {source} 数据过小");
             assert!(is_builtin(source));
