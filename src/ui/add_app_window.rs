@@ -265,6 +265,7 @@ impl AddAppWindow {
             preview: preview.as_ref(),
             scale: self.scale,
             editing: self.edit_index.is_some(),
+            manager: self.manager_mode,
         };
         if let Some(formats) = self.formats.as_ref() {
             add_view::draw(&painter, formats, &visual);
@@ -395,9 +396,6 @@ impl AddAppWindow {
             self.render(graphics, settings);
             return events;
         }
-        if layout.installed.contains(point) {
-            return vec![UiEvent::PickInstalledApp];
-        }
         // 底部按钮。
         if layout.cancel.contains(point) {
             return vec![UiEvent::CloseAddItem];
@@ -418,6 +416,17 @@ impl AddAppWindow {
             }
         }
         events
+    }
+
+    /// 左键抬起：已安装程序按钮。
+    pub fn on_lbutton_up(&mut self, x: i32, y: i32) -> Vec<UiEvent> {
+        if self.manager_mode {
+            let layout = self.layout();
+            if layout.installed.contains(Point::new(x as f32, y as f32)) {
+                return vec![UiEvent::PickInstalledApp];
+            }
+        }
+        Vec::new()
     }
 
     /// 字符输入：追加到当前聚焦字段。
@@ -631,6 +640,9 @@ fn hit_control(layout: &AddAppLayout, point: Point) -> Option<Rect> {
     if layout.manage_all_toggle.contains(point) {
         return Some(layout.manage_all_toggle);
     }
+    if layout.installed.contains(point) {
+        return Some(layout.installed);
+    }
     for rect in [layout.cancel, layout.confirm] {
         if rect.contains(point) {
             return Some(rect);
@@ -638,6 +650,9 @@ fn hit_control(layout: &AddAppLayout, point: Point) -> Option<Rect> {
     }
     None
 }
+
+
+
 
 
 

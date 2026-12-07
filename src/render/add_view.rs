@@ -1,4 +1,4 @@
-//! 「添加项目」窗口的布局与绘制。
+﻿//! 「添加项目」窗口的布局与绘制。
 //!
 //! 与设置窗口保持同一套视觉语言：分层圆角面板、阴影、卡片式输入框、
 //! 强调色按钮与自绘开关。
@@ -277,6 +277,8 @@ pub struct AddAppVisual<'a> {
     pub scale: f32,
     /// 是否处于「修改项目」模式。
     pub editing: bool,
+    /// 是否为应用管理添加项目。
+    pub manager: bool,
 }
 
 /// 绘制整个窗口。
@@ -373,7 +375,10 @@ pub fn draw(painter: &Painter<'_>, formats: &ScaledFormats, visual: &AddAppVisua
     }
 
     // 底部按钮。
-    draw_button(painter, formats, visual, layout.installed, "已安装程序", false, false);
+    if visual.manager {
+        painter.shadow(layout.installed, 8.0 * visual.scale, Color::rgb(0, 0, 0).with_alpha(90), 7.0 * visual.scale, 3);
+        draw_button(painter, formats, visual, layout.installed, "已安装程序", true, false);
+    }
     draw_button(painter, formats, visual, layout.cancel, "取消", false, false);
     let can_confirm = visual.draft.is_valid();
     draw_button(
@@ -679,6 +684,8 @@ fn draw_button(
         TextAlign::Center,
     );
 }
+
+
 
 
 

@@ -1,4 +1,4 @@
-﻿//! 应用层：把各个子系统组装成可运行的程序。
+//! 应用层：把各个子系统组装成可运行的程序。
 //!
 //! - [`context`]：保存全局 App 指针，供窗口过程回调；
 //! - [`window_proc`]：唯一的窗口过程函数，把消息转发给 App；
@@ -2067,6 +2067,40 @@ impl App {
     /// 关闭「添加项目」窗口。
     fn open_installed_apps(&mut self) {
         let apps = installed_shortcuts();
+        let manager_mode = self
+            .add_window
+            .as_ref()
+            .map(|win| win.is_manager_mode())
+            .unwrap_or(false);
+        let collection = self
+            .app_manager
+            .as_ref()
+            .map(|win| win.selected_collection())
+            .unwrap_or(0);
+        let existing: std::collections::HashSet<String> = if manager_mode {
+            self.settings
+                .app_manager
+                .collections
+                .get(collection)
+                .map(|c| c.items.iter())
+                .into_iter()
+                .flatten()
+                .flat_map(|item| [item.target.to_lowercase(), item.label.to_lowercase()])
+                .collect()
+        } else {
+            self.settings
+                .items
+                .iter()
+                .flat_map(|item| [item.target.to_lowercase(), item.label.to_lowercase()])
+                .collect()
+        };
+        let apps: Vec<_> = apps
+            .into_iter()
+            .filter(|(label, target)| {
+                !existing.contains(&target.to_lowercase())
+                    && !existing.contains(&label.to_lowercase())
+            })
+            .collect();
         if apps.is_empty() {
             return;
         }
@@ -2848,6 +2882,11 @@ impl App {
                 return win.on_lbutton_up(&self.graphics, &mut self.settings, x, y);
             }
         }
+        if let Some(win) = self.add_window.as_mut() {
+            if hwnd == win.hwnd() {
+                return win.on_lbutton_up(x, y);
+            }
+        }
         if let Some(win) = self.installed_apps.as_mut() {
             if hwnd == win.hwnd() {
                 return win.on_lbutton_up(&self.graphics, x, y);
@@ -2906,6 +2945,8 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
 
 
 

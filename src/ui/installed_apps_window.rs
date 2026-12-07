@@ -146,7 +146,7 @@ impl InstalledAppsWindow {
         painter.text(&format!("共 {} 个，勾选后可一次添加多个", self.apps.len()), &formats.small, Rect::from_xywh(20.0*s, 46.0*s, 420.0*s, 20.0*s), Color::rgb(150,156,170), TextAlign::Leading);
         painter.text("×", &formats.title, close, Color::rgb(220,224,235), TextAlign::Center);
         for (index, row) in rows.iter().enumerate() {
-            if row.bottom < list.top || row.top > list.bottom { continue; }
+            if row.top < list.top || row.bottom > list.bottom { continue; }
             let Some((label, target)) = self.apps.get(index) else { continue; };
             if self.hover == Some(index) {
                 painter.fill_rounded(Rect::from_xywh(row.left, row.top + 2.0*s, row.width(), row.height() - 4.0*s), 8.0*s, Color::rgb(255,255,255).with_alpha(18));
@@ -214,6 +214,7 @@ impl InstalledAppsWindow {
         }
     }
 }
+
 
 
 

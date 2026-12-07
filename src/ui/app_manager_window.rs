@@ -1,4 +1,4 @@
-//! 应用管理合集窗口。
+﻿//! 应用管理合集窗口。
 
 use std::time::Instant;
 
@@ -48,6 +48,7 @@ enum Hit {
     Search,
     Add,
     Sort,
+    SortOption(u8),
     Collection(usize),
     NewCollection,
     Item(usize),
@@ -72,6 +73,7 @@ pub struct AppManagerWindow {
     caret_visible: bool,
     renaming: Option<usize>,
     rename_text: String,
+    sort_open: bool,
 }
 
 impl AppManagerWindow {
@@ -112,6 +114,7 @@ impl AppManagerWindow {
             caret_visible: true,
             renaming: None,
             rename_text: String::new(),
+            sort_open: false,
         })
     }
 
@@ -137,6 +140,7 @@ impl AppManagerWindow {
     pub fn hide(&mut self) {
         unsafe { let _ = KillTimer(self.hwnd, 2); }
         self.visible = false;
+        self.sort_open = false;
         self.search_focus = false;
         window::hide(self.hwnd);
     }
@@ -149,7 +153,7 @@ impl AppManagerWindow {
     fn layout(&self, settings: &Settings) -> Layout {
         let s = self.scale;
         let panel = Rect::from_xywh(0.0, 0.0, WIDTH * s, HEIGHT * s);
-        let close = Rect::from_xywh((WIDTH - 46.0) * s, 15.0 * s, 28.0 * s, 28.0 * s);
+        let close = Rect::from_xywh((WIDTH - 52.0) * s, 14.0 * s, 34.0 * s, 34.0 * s);
         let search = Rect::from_xywh(SIDEBAR * s + 20.0 * s, 18.0 * s, (WIDTH - SIDEBAR - 280.0) * s, 38.0 * s);
         let add = Rect::from_xywh((WIDTH - 230.0) * s, 18.0 * s, 92.0 * s, 38.0 * s);
         let sort = Rect::from_xywh((WIDTH - 130.0) * s, 18.0 * s, 78.0 * s, 38.0 * s);
@@ -205,8 +209,34 @@ impl AppManagerWindow {
         indexes
     }
 
+    fn sort_options(&self, settings: &Settings) -> Vec<(u8, Rect)> {
+        let l = self.layout(settings);
+        [0u8, 1, 2, 3]
+            .into_iter()
+            .enumerate()
+            .map(|(index, mode)| {
+                (
+                    mode,
+                    Rect::from_xywh(
+                        (WIDTH - 152.0) * self.scale,
+                        l.sort.bottom + 4.0 * self.scale + index as f32 * 34.0 * self.scale,
+                        142.0 * self.scale,
+                        34.0 * self.scale,
+                    ),
+                )
+            })
+            .collect()
+    }
+
     fn hit(&self, settings: &Settings, point: Point) -> Hit {
         let l = self.layout(settings);
+        if self.sort_open {
+            for (mode, rect) in self.sort_options(settings) {
+                if rect.contains(point) {
+                    return Hit::SortOption(mode);
+                }
+            }
+        }
         if l.close.contains(point) { return Hit::Close; }
         if l.search.contains(point) { return Hit::Search; }
         if l.add.contains(point) { return Hit::Add; }
@@ -259,9 +289,12 @@ impl AppManagerWindow {
         }
         painter.fill_rounded(layout.add, 9.0*s, palette.accent);
         painter.text("+ 添加", &formats.body, layout.add, Color::rgb(255,255,255), TextAlign::Center);
-        painter.fill_rounded(layout.sort, 9.0*s, Color::rgb(39, 43, 57));
+        painter.fill_rounded(layout.sort, 9.0*s, if self.hover == Some(Hit::Sort) { Color::rgb(54, 59, 76) } else { Color::rgb(39, 43, 57) });
         painter.text("排序", &formats.body, layout.sort, palette.text, TextAlign::Center);
-        painter.text("×", &formats.title, layout.close, palette.text, TextAlign::Center);
+        if self.hover == Some(Hit::Close) {
+            painter.fill_rounded(layout.close, 8.0*s, Color::rgb(196, 68, 72));
+        }
+        painter.text("×", &formats.title, layout.close, if self.hover == Some(Hit::Close) { Color::rgb(255,255,255) } else { palette.text }, TextAlign::Center);
         painter.fill_rounded(Rect::from_xywh(2.0*s, HEADER*s, (SIDEBAR-4.0)*s, (HEIGHT-HEADER-2.0)*s), 12.0*s, Color::rgb(14, 16, 23));
         painter.line(Point::new(SIDEBAR*s, 0.0), Point::new(SIDEBAR*s, HEIGHT*s), Color::rgb(255,255,255).with_alpha(20), 1.0*s);
         painter.line(Point::new(0.0, HEADER*s), Point::new(WIDTH*s, HEADER*s), Color::rgb(255,255,255).with_alpha(18), 1.0*s);
@@ -296,6 +329,26 @@ impl AppManagerWindow {
                 painter.fill_rounded(*icon_rect, 8.0*s, palette.accent.with_alpha(80));
             }
             painter.text_clipped(&item.label, &formats.small, Rect::from_xywh(rect.left, icon_rect.bottom + 3.0*s, rect.width(), 20.0*s), palette.text, TextAlign::Center);
+        }
+        if self.sort_open {
+            let options = self.sort_options(settings);
+            let menu = Rect::from_xywh(
+                options[0].1.left - 4.0*s,
+                options[0].1.top - 6.0*s,
+                150.0*s,
+                4.0*34.0*s + 12.0*s,
+            );
+            painter.fill_rounded(menu, 10.0*s, Color::rgb(27, 30, 41));
+            painter.stroke_rounded(menu, 10.0*s, Color::rgb(255,255,255).with_alpha(40), 1.0*s);
+            let labels = ["名称", "类型", "大小", "启动次数"];
+            for (mode, rect) in options {
+                if settings.app_manager.sort_mode == mode {
+                    painter.fill_rounded(rect, 7.0*s, Color::rgb(74, 144, 226).with_alpha(90));
+                } else if self.hover == Some(Hit::SortOption(mode)) {
+                    painter.fill_rounded(rect, 7.0*s, Color::rgb(255,255,255).with_alpha(20));
+                }
+                painter.text(labels[mode as usize], &formats.body, rect.inset(12.0*s, 0.0), palette.text, TextAlign::Leading);
+            }
         }
         let _ = surface.end_frame();
         let _ = self.dpi;
@@ -411,7 +464,12 @@ impl AppManagerWindow {
             }
             Hit::Add => return vec![UiEvent::OpenAppManagerAdd],
             Hit::Sort => {
-                settings.app_manager.sort_mode = (settings.app_manager.sort_mode + 1) % 4;
+                self.sort_open = !self.sort_open;
+                self.render(graphics, settings);
+            }
+            Hit::SortOption(mode) => {
+                settings.app_manager.sort_mode = mode;
+                self.sort_open = false;
                 self.render(graphics, settings);
                 return vec![UiEvent::SortAppManager];
             }
@@ -434,7 +492,13 @@ impl AppManagerWindow {
                     return vec![UiEvent::SettingsChanged, event];
                 }
             }
-            Hit::Background => { self.search_focus = false; }
+            Hit::Background => {
+                self.search_focus = false;
+                if self.sort_open {
+                    self.sort_open = false;
+                    self.render(graphics, settings);
+                }
+            }
         }
         Vec::new()
     }
@@ -490,6 +554,10 @@ impl AppManagerWindow {
         }
     }
 }
+
+
+
+
 
 
 
