@@ -1324,6 +1324,21 @@ impl App {
             UiEvent::CloseAddItem => self.close_add_window(),
             UiEvent::OpenAppManagerAdd => self.open_manager_add(),
             UiEvent::PickInstalledApp => self.open_installed_apps(),
+            UiEvent::OpenAppManagerSort => {
+                let mut builder = MenuBuilder::new();
+                builder.item("名称", MenuCommand::AppSort(0));
+                builder.item("类型", MenuCommand::AppSort(1));
+                builder.item("大小", MenuCommand::AppSort(2));
+                builder.item("启动次数", MenuCommand::AppSort(3));
+                self.open_menu(builder.build());
+            }
+            UiEvent::SetAppManagerSort(mode) => {
+                self.settings.app_manager.sort_mode = mode.min(3);
+                self.save_settings();
+                if let Some(win) = self.app_manager.as_mut() {
+                    win.apply_settings(&self.graphics, &self.settings);
+                }
+            }
             UiEvent::CloseInstalledApps => self.close_installed_apps(),
             UiEvent::AddInstalledApps(drafts) => self.add_installed_apps(drafts),
             UiEvent::SetAddTarget { label, target } => {
@@ -2965,6 +2980,7 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
 
 
 

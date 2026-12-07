@@ -1,4 +1,4 @@
-﻿//! 应用管理合集窗口。
+//! 应用管理合集窗口。
 
 use std::time::Instant;
 
@@ -516,10 +516,7 @@ impl AppManagerWindow {
                 self.render(graphics, settings);
             }
             Hit::Add => return vec![UiEvent::OpenAppManagerAdd],
-            Hit::Sort => {
-                self.sort_open = !self.sort_open;
-                self.render(graphics, settings);
-            }
+            Hit::Sort => return vec![UiEvent::OpenAppManagerSort],
             Hit::SortOption(mode) => {
                 settings.app_manager.sort_mode = mode;
                 self.sort_open = false;
@@ -607,6 +604,7 @@ impl AppManagerWindow {
         }
     }
 }
+
 
 
 

@@ -158,6 +158,10 @@ pub enum UiEvent {
     },
     /// 打开系统已安装程序选择器。
     PickInstalledApp,
+    /// 打开应用管理排序菜单。
+    OpenAppManagerSort,
+    /// 设置应用管理排序。
+    SetAppManagerSort(u8),
     /// 关闭已安装程序选择器。
     CloseInstalledApps,
     /// 添加多个已安装程序。
@@ -235,6 +239,7 @@ pub enum UiEvent {
     /// 联系作者（打开邮件客户端）。
     ContactAuthor,
 }
+
 
 
 

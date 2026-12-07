@@ -65,6 +65,8 @@ pub enum MenuCommand {
     OpenMoveMenu { index: usize },
     /// 把固定图标移动到指定位置。
     MoveItem { from: usize, to: usize },
+    /// 应用管理排序。
+    AppSort(u8),
     /// 应用管理集合动作。
     AppCollection {
         index: usize,
@@ -121,6 +123,7 @@ impl MenuCommand {
                 from: *from,
                 to: *to,
             },
+            MenuCommand::AppSort(mode) => UiEvent::SetAppManagerSort(*mode),
             MenuCommand::AppCollection { index, action } => UiEvent::AppCollectionAction {
                 index: *index,
                 action: *action,
@@ -203,6 +206,7 @@ impl MenuBuilder {
         self.commands.push(Some(command));
     }
 }
+
 
 
 
