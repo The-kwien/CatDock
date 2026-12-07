@@ -131,6 +131,8 @@ pub struct App {
     taskbar_hidden: bool,
     /// 上次检查任务栏可见性的时间。
     last_taskbar_check: std::time::Instant,
+    /// 上一次是否处于 Win+D 桌面。
+    last_desktop_foreground: bool,
 }
 
 impl App {
@@ -182,6 +184,7 @@ impl App {
             startup_enabled: false,
             taskbar_hidden: false,
             last_taskbar_check: std::time::Instant::now(),
+            last_desktop_foreground: false,
         };
         app.sync_tray();
         app.sync_startup();
@@ -662,6 +665,7 @@ impl App {
                 if hwnd == self.dock.hwnd() {
                     let events = self.dock.on_timer(&self.graphics);
                     self.handle_events(events);
+                    self.check_win_d_manager();
                     // 不依赖 AppBar 通知：直接检测前台窗口是否全屏，
                     // 全屏程序可能再次置顶，定时把 Dock 提回最上层。
                     if !self.settings.general.allow_fullscreen_cover {
@@ -881,6 +885,19 @@ impl App {
                 }
                 None
             }
+            WM_ACTIVATE => {
+                if self
+                    .app_manager
+                    .as_ref()
+                    .map(|win| win.hwnd() == hwnd)
+                    .unwrap_or(false)
+                    && (wparam.0 & 0xFFFF) == 0
+                {
+                    window::assert_topmost(hwnd);
+                    return Some(LRESULT(0));
+                }
+                None
+            }
             WM_MOUSEACTIVATE => {
                 if self
                     .eye_care_overlay
@@ -974,7 +991,7 @@ impl App {
                     .unwrap_or(false)
                 {
                     if let Some(win) = self.app_manager.as_ref() {
-                        win.position_ime(&self.settings);
+                        win.position_ime(&self.graphics, &self.settings);
                     }
                     return Some(LRESULT(0));
                 }
@@ -1540,6 +1557,14 @@ impl App {
     }
 
     /// 打开应用管理窗口。
+    fn check_win_d_manager(&mut self) {
+        let desktop = window::is_desktop_foreground();
+        if desktop && !self.last_desktop_foreground && self.settings.app_manager.open_on_win_d {
+            self.open_app_manager();
+        }
+        self.last_desktop_foreground = desktop;
+    }
+
     fn open_app_manager(&mut self) {
         if self.app_manager.is_none() {
             match AppManagerWindow::new(&self.graphics, &self.settings) {
@@ -2980,6 +3005,10 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
+
+
 
 
 

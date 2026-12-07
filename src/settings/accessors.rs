@@ -27,6 +27,8 @@ pub enum BoolField {
     SingleInstance,
     /// Win+D 后保持 Dock 可见。
     KeepOnShowDesktop,
+    /// Win+D 打开应用管理。
+    AppManagerWinD,
     /// 鼠标经过时显示图标标签。
     ShowLabels,
     /// 悬停放大。
@@ -112,6 +114,7 @@ impl BoolField {
             BoolField::HoverSubdock => settings.behavior.hover_subdock,
             BoolField::SingleInstance => settings.behavior.single_instance,
             BoolField::KeepOnShowDesktop => settings.behavior.keep_on_show_desktop,
+            BoolField::AppManagerWinD => settings.app_manager.open_on_win_d,
             BoolField::ShowLabels => settings.appearance.show_labels,
             BoolField::Magnify => settings.effects.magnify,
             BoolField::Glow => settings.effects.glow,
@@ -161,6 +164,7 @@ impl BoolField {
             BoolField::HoverSubdock => settings.behavior.hover_subdock = value,
             BoolField::SingleInstance => settings.behavior.single_instance = value,
             BoolField::KeepOnShowDesktop => settings.behavior.keep_on_show_desktop = value,
+            BoolField::AppManagerWinD => settings.app_manager.open_on_win_d = value,
             BoolField::ShowLabels => settings.appearance.show_labels = value,
             BoolField::Magnify => settings.effects.magnify = value,
             BoolField::Glow => settings.effects.glow = value,
@@ -788,6 +792,7 @@ pub enum ActionField {
     /// 联系作者。
     ContactAuthor,
 }
+
 
 
 

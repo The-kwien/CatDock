@@ -66,6 +66,8 @@ pub struct AppManagerSettings {
     pub window_width: f32,
     /// 上次窗口高度。
     pub window_height: f32,
+    /// 按下 Win+D 时打开应用管理窗口。
+    pub open_on_win_d: bool,
     /// 集合列表。
     pub collections: Vec<AppCollection>,
 }
@@ -79,6 +81,7 @@ impl Default for AppManagerSettings {
             sort_mode: 0,
             window_width: 1000.0,
             window_height: 680.0,
+            open_on_win_d: false,
             collections: vec![AppCollection::default()],
         }
     }
@@ -906,6 +909,7 @@ mod tests {
         );
     }
 }
+
 
 
 

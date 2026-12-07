@@ -319,7 +319,8 @@ impl AppManagerWindow {
         painter.fill_rounded(layout.search, 10.0*s, Color::rgb(39, 43, 57));
         painter.text(if self.search.is_empty() { "搜索应用…" } else { &self.search }, &formats.body, layout.search.inset(12.0*s, 3.0*s), if self.search.is_empty() { palette.text.with_alpha(120) } else { palette.text }, TextAlign::Leading);
         if self.search_focus && self.caret_visible {
-            let caret_x = layout.search.left + 12.0*s + self.search.chars().count() as f32 * 8.0*s;
+            let measured = Painter::measure_text(graphics.dwrite(), &self.search, &formats.body, layout.search.width()).map(|size| size.width).unwrap_or_else(|| self.search.chars().count() as f32 * 8.0*s);
+            let caret_x = layout.search.left + 12.0*s + measured;
             painter.fill_rounded(
                 Rect::from_xywh(caret_x, layout.search.top + 10.0*s, 1.5*s, 18.0*s),
                 1.0*s,
@@ -343,6 +344,21 @@ impl AppManagerWindow {
             if self.renaming == Some(index) {
                 painter.fill_rounded(rect.inset(2.0*s, 3.0*s), 6.0*s, Color::rgb(39, 43, 57));
                 painter.text(&self.rename_text, &formats.body, rect.inset(10.0*s, 2.0*s), palette.text, TextAlign::Leading);
+                if self.caret_visible {
+                    let measured = Painter::measure_text(
+                        graphics.dwrite(),
+                        &self.rename_text,
+                        &formats.body,
+                        rect.width(),
+                    )
+                    .map(|size| size.width)
+                    .unwrap_or(0.0);
+                    painter.fill_rounded(
+                        Rect::from_xywh(rect.left + 10.0*s + measured, rect.top + 8.0*s, 1.5*s, 18.0*s),
+                        1.0*s,
+                        palette.accent,
+                    );
+                }
             } else {
                 painter.text(&collection.name, &formats.body, rect.inset(10.0*s, 2.0*s), palette.text, TextAlign::Leading);
             }
@@ -437,6 +453,8 @@ impl AppManagerWindow {
             self.renaming = Some(index);
             self.rename_text = collection.name.clone();
             self.search_focus = false;
+            self.caret_visible = true;
+            unsafe { SetTimer(self.hwnd, 2, 500, None); }
             window::activate(self.hwnd);
             self.render(graphics, settings);
         }
@@ -467,7 +485,7 @@ impl AppManagerWindow {
             self.search.push(ch);
             self.caret_visible = true;
             unsafe { SetTimer(self.hwnd, 2, 500, None); }
-            self.position_ime(settings);
+            self.position_ime(graphics, settings);
             self.render(graphics, settings);
         }
         Vec::new()
@@ -504,6 +522,11 @@ impl AppManagerWindow {
     }
 
     pub fn on_lbutton_up(&mut self, graphics: &GraphicsContext, settings: &mut Settings, x: i32, y: i32) -> Vec<UiEvent> {
+        if self.renaming.is_some() {
+            let changed = self.commit_rename(settings);
+            self.render(graphics, settings);
+            return if changed { vec![UiEvent::SettingsChanged] } else { Vec::new() };
+        }
         let hit = self.hit(settings, Point::new(x as f32, y as f32));
         match hit {
             Hit::Close => return vec![UiEvent::CloseAppManager],
@@ -512,7 +535,7 @@ impl AppManagerWindow {
                 self.caret_visible = true;
                 window::activate(self.hwnd);
                 unsafe { SetTimer(self.hwnd, 2, 500, None); }
-                self.position_ime(settings);
+                self.position_ime(graphics, settings);
                 self.render(graphics, settings);
             }
             Hit::Add => return vec![UiEvent::OpenAppManagerAdd],
@@ -554,11 +577,21 @@ impl AppManagerWindow {
     }
 
     /// 把输入法组合窗口放到搜索框光标处。
-    pub fn position_ime(&self, settings: &Settings) {
+    pub fn position_ime(&self, graphics: &GraphicsContext, settings: &Settings) {
         let layout = self.layout(settings);
-        let caret_x = layout.search.left
-            + 12.0 * self.scale
-            + self.search.chars().count() as f32 * 8.0 * self.scale;
+        let formats = self.formats.as_ref();
+        let measured = formats
+            .and_then(|formats| {
+                Painter::measure_text(
+                    graphics.dwrite(),
+                    &self.search,
+                    &formats.body,
+                    layout.search.width(),
+                )
+                .map(|size| size.width)
+            })
+            .unwrap_or_else(|| self.search.chars().count() as f32 * 8.0 * self.scale);
+        let caret_x = layout.search.left + 12.0 * self.scale + measured;
         let form = COMPOSITIONFORM {
             dwStyle: CFS_POINT,
             ptCurrentPos: POINT {
@@ -578,7 +611,7 @@ impl AppManagerWindow {
 
     pub fn on_timer(&mut self, graphics: &GraphicsContext, settings: &Settings, timer: usize) -> Vec<UiEvent> {
         if timer == 2 {
-            if self.search_focus {
+            if self.search_focus || self.renaming.is_some() {
                 self.caret_visible = !self.caret_visible;
                 self.render(graphics, settings);
             }
@@ -604,6 +637,9 @@ impl AppManagerWindow {
         }
     }
 }
+
+
+
 
 
 

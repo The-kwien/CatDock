@@ -1,4 +1,4 @@
-﻿//! 设置页面结构。
+//! 设置页面结构。
 //!
 //! 页面是纯数据描述：每页由若干「行」组成，行里引用 [`BoolField`] / [`ChoiceField`] /
 //! [`FloatField`] / [`ActionField`]。设置窗口的布局与绘制都遍历这些描述完成，
@@ -501,6 +501,12 @@ pub fn build_page(id: PageId) -> Page {
                 slider("图标尺寸", "应用管理中的图标大小", FloatField::AppManagerIconSize),
                 slider("水平间距", "图标之间的水平距离", FloatField::AppManagerGapX),
                 slider("垂直间距", "图标行之间的距离", FloatField::AppManagerGapY),
+                section("快捷打开"),
+                toggle(
+                    "Win+D 打开应用管理",
+                    "按下 Win+D 显示桌面时打开应用管理窗口",
+                    BoolField::AppManagerWinD,
+                ),
             ],
         ),
         PageId::About => (
@@ -568,6 +574,7 @@ pub fn build_page(id: PageId) -> Page {
         rows,
     }
 }
+
 
 
 
