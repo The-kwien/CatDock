@@ -753,15 +753,10 @@ impl StatusWindow {
                 let _ = crate::platform::shell::open_folder("ms-settings:dateandtime");
             }
             StatusHit::Ime => {
-                let old_mode = self.ime.mode;
-                if ime::toggle_mode() {
-                    self.ime = ime::current();
-                    // TSF 输入法（如微软拼音）切换后 ImmGetConversionStatus
-                    // 可能仍返回旧模式，用本地状态保证界面立即变化。
-                    if old_mode.is_some() && self.ime.mode == old_mode {
-                        self.ime.mode = Some(if old_mode == Some('中') { '英' } else { '中' });
-                    }
-                }
+                let _ = ime::toggle_mode();
+                // 给前台窗口处理 WM_INPUTLANGCHANGEREQUEST 的时间，再读取新布局。
+                std::thread::sleep(std::time::Duration::from_millis(30));
+                self.ime = ime::current();
                 self.place(settings);
                 self.render(graphics, settings);
             }

@@ -1,4 +1,4 @@
-//! 当前输入法与中英文模式。
+﻿//! 当前输入法与中英文模式。
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::Ime::{
@@ -154,6 +154,7 @@ fn short_name(description: &str, language: u16) -> String {
         _ => format!("{language:04X}"),
     }
 }
+
 
 
 
