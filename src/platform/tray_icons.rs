@@ -1,7 +1,7 @@
 ﻿//! 托盘图标：注册表初始列表、Shell_NotifyIcon 事件解析与点击。
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::ffi::c_void;
 use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, WPARAM};
@@ -185,6 +185,8 @@ const SHM_SLOT: usize = 8 + SHM_DATA;
 
 /// 已处理的共享内存序号。
 static SHM_SEQ: AtomicU32 = AtomicU32::new(0);
+/// 取消旧的悬停弹窗跟随线程。
+static POPUP_GENERATION: AtomicU64 = AtomicU64::new(0);
 
 /// 读取钩子写入共享内存的托盘事件。
 ///
@@ -1052,7 +1054,13 @@ fn visible_windows(pid: u32, icon: HWND) -> Vec<HWND> {
 }
 
 /// 触发托盘悬停，并延迟把程序新弹出的悬停窗口移动到鼠标附近。
+/// 停止正在进行的悬停弹窗跟随（用于右键/点击，避免移动上下文菜单）。
+pub fn cancel_popup_follow() {
+    POPUP_GENERATION.fetch_add(1, Ordering::Relaxed);
+}
+
 pub fn trigger_tray_popup(icon: &TrayIcon, anchor: Point) {
+    let generation = POPUP_GENERATION.fetch_add(1, Ordering::Relaxed) + 1;
     let icon_hwnd = icon.hwnd;
     let icon_raw = icon_hwnd.0 as isize;
     let mut pid = 0u32;
@@ -1070,7 +1078,14 @@ pub fn trigger_tray_popup(icon: &TrayIcon, anchor: Point) {
     let _ = notify_hover(icon);
     std::thread::spawn(move || {
         let icon_hwnd = HWND(icon_raw as *mut std::ffi::c_void);
+        let mut positioned = false;
         for _ in 0..16 {
+            if POPUP_GENERATION.load(Ordering::Relaxed) != generation {
+                break;
+            }
+            if positioned {
+                break;
+            }
             std::thread::sleep(std::time::Duration::from_millis(140));
             if let Some(popup) = unsafe { find_new_popup(icon_hwnd, pid, &baseline) } {
                 unsafe {
@@ -1092,6 +1107,7 @@ pub fn trigger_tray_popup(icon: &TrayIcon, anchor: Point) {
                         0,
                         SWP_NOSIZE | SWP_NOACTIVATE,
                     );
+                    positioned = true;
                 }
             }
         }
@@ -1129,4 +1145,7 @@ unsafe fn find_new_popup(icon: HWND, pid: u32, baseline: &std::collections::Hash
     }
     best.or(fallback).map(|(hwnd, _)| hwnd)
 }
+
+
+
 

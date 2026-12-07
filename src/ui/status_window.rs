@@ -1,4 +1,4 @@
-//! 第二状态栏：托盘、输入法、网络、音量与时间。
+﻿//! 第二状态栏：托盘、输入法、网络、音量与时间。
 //!
 //! 一个可拖动的分层窗口，默认停在工作区右下角；面板样式与 Dock 一致，
 //! 但不绘制倒影。点击箭头展开托盘图标，点击输入法/网络/音量/时间打开对应设置。
@@ -698,6 +698,7 @@ impl StatusWindow {
         y: i32,
     ) {
         self.dismiss_native_menu();
+        tray_icons::cancel_popup_follow();
         crate::platform::window::raise_normal(self.hwnd);
         self.hide_tooltip();
         if self.volume_drag {
@@ -785,6 +786,7 @@ impl StatusWindow {
     /// 右键抬起：对托盘图标弹出程序菜单。
     pub fn on_rbutton_up(&mut self, settings: &Settings, x: i32, y: i32) -> Option<UiEvent> {
         self.dismiss_native_menu();
+        tray_icons::cancel_popup_follow();
         if settings.status_bar.layer == 1 {
              crate::platform::window::raise_normal(self.hwnd);
         }
@@ -1575,6 +1577,7 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
 
 
 
