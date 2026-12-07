@@ -1,4 +1,4 @@
-﻿//! 第二状态栏：托盘、输入法、网络、音量与时间。
+//! 第二状态栏：托盘、输入法、网络、音量与时间。
 //!
 //! 一个可拖动的分层窗口，默认停在工作区右下角；面板样式与 Dock 一致，
 //! 但不绘制倒影。点击箭头展开托盘图标，点击输入法/网络/音量/时间打开对应设置。
@@ -373,6 +373,18 @@ impl StatusWindow {
 
     /// 定时刷新：时间、输入法、拖动后的位置。
     pub fn tick(&mut self, graphics: &GraphicsContext, settings: &Settings) -> (bool, bool) {
+        let keep_on_desktop = settings.behavior.keep_on_show_desktop && window::is_desktop_foreground();
+        if keep_on_desktop {
+            self.hide_deadline = None;
+            if self.collapsed {
+                self.collapsed = false;
+                self.place(settings);
+                self.apply_layer(settings);
+            }
+            self.visible = true;
+            window::show_no_activate(self.hwnd);
+            window::assert_topmost(self.hwnd);
+        }
         if self.collapsed {
             self.arrow_phase = (self.arrow_phase + 0.25).fract();
             if self.show_arrow {
@@ -380,7 +392,7 @@ impl StatusWindow {
             }
             return (self.show_arrow, false);
         }
-        if self.auto_hide && !self.tray_open {
+        if self.auto_hide && !self.tray_open && !keep_on_desktop {
             if let Some(deadline) = self.hide_deadline {
                 if Instant::now() >= deadline {
                     let cursor = window::cursor_position();
@@ -1586,6 +1598,7 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
 
 
 

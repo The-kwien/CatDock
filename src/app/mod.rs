@@ -1,4 +1,4 @@
-//! 应用层：把各个子系统组装成可运行的程序。
+﻿//! 应用层：把各个子系统组装成可运行的程序。
 //!
 //! - [`context`]：保存全局 App 指针，供窗口过程回调；
 //! - [`window_proc`]：唯一的窗口过程函数，把消息转发给 App；
@@ -8,6 +8,7 @@ pub mod context;
 pub mod window_proc;
 
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LWIN, VK_RWIN};
 use windows::Win32::UI::WindowsAndMessaging::HICON;
 use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetMessageW, LoadIconW, PostQuitMessage, TranslateMessage, IDI_APPLICATION,
@@ -132,7 +133,7 @@ pub struct App {
     /// 上次检查任务栏可见性的时间。
     last_taskbar_check: std::time::Instant,
     /// 上一次是否处于 Win+D 桌面。
-    last_desktop_foreground: bool,
+    win_d_down: bool,
 }
 
 impl App {
@@ -184,7 +185,7 @@ impl App {
             startup_enabled: false,
             taskbar_hidden: false,
             last_taskbar_check: std::time::Instant::now(),
-            last_desktop_foreground: false,
+            win_d_down: false,
         };
         app.sync_tray();
         app.sync_startup();
@@ -1565,11 +1566,15 @@ impl App {
 
     /// 打开应用管理窗口。
     fn check_win_d_manager(&mut self) {
-        let desktop = window::is_desktop_foreground();
-        if desktop && !self.last_desktop_foreground && self.settings.app_manager.open_on_win_d {
+        let win_down = unsafe {
+            GetAsyncKeyState(VK_LWIN.0 as i32) < 0 || GetAsyncKeyState(VK_RWIN.0 as i32) < 0
+        };
+        let d_down = unsafe { GetAsyncKeyState(0x44) < 0 };
+        let pressed = win_down && d_down;
+        if pressed && !self.win_d_down && self.settings.app_manager.open_on_win_d {
             self.open_app_manager();
         }
-        self.last_desktop_foreground = desktop;
+        self.win_d_down = pressed;
     }
 
     fn open_app_manager(&mut self) {
@@ -3023,6 +3028,8 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
 
 
 
