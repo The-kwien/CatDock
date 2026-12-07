@@ -1,11 +1,14 @@
-//! 当前输入法与中英文模式。
+﻿//! 当前输入法与中英文模式。
 
+use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::Ime::{
     ImmGetContext, ImmGetConversionStatus, ImmGetDescriptionW, ImmReleaseContext,
     ImmSetConversionStatus, IME_CMODE_NATIVE, IME_CONVERSION_MODE, IME_SENTENCE_MODE,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, GUITHREADINFO,
+};
 
 /// 当前输入法状态。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -17,8 +20,25 @@ pub struct ImeState {
 }
 
 /// 读取当前前台窗口的输入法与模式。
+/// 取当前前台线程真正拥有键盘焦点的窗口。
+fn focused_window() -> HWND {
+    unsafe {
+        let foreground = GetForegroundWindow();
+        let thread = GetWindowThreadProcessId(foreground, None);
+        if thread != 0 {
+            let mut info = GUITHREADINFO {
+                cbSize: std::mem::size_of::<GUITHREADINFO>() as u32,
+                ..Default::default()
+            };
+            if GetGUIThreadInfo(thread, &mut info).is_ok() && !info.hwndFocus.0.is_null() {
+                return info.hwndFocus;
+            }
+        }
+        foreground
+    }
+}
 pub fn current() -> ImeState {
-    let hwnd = unsafe { GetForegroundWindow() };
+    let hwnd = focused_window();
     let thread_id = unsafe { GetWindowThreadProcessId(hwnd, None) };
     let layout = unsafe { GetKeyboardLayout(thread_id) };
     let language = (layout.0 as usize & 0xFFFF) as u16;
@@ -63,8 +83,12 @@ pub fn current() -> ImeState {
 
 /// 切换当前前台窗口输入法的中/英文模式。
 pub fn toggle_mode() -> bool {
-    let hwnd = unsafe { GetForegroundWindow() };
-    let context = unsafe { ImmGetContext(hwnd) };
+    let mut hwnd = focused_window();
+    let mut context = unsafe { ImmGetContext(hwnd) };
+    if context.0.is_null() {
+        hwnd = unsafe { GetForegroundWindow() };
+        context = unsafe { ImmGetContext(hwnd) };
+    }
     if context.0.is_null() {
         return false;
     }
@@ -85,7 +109,6 @@ pub fn toggle_mode() -> bool {
     ok
 }
 
-/// 把 IME 描述压缩成一两个字的简称。
 fn short_name(description: &str, language: u16) -> String {
     if description.contains("拼音") {
         return "拼".to_string();
@@ -116,3 +139,7 @@ fn short_name(description: &str, language: u16) -> String {
         _ => format!("{language:04X}"),
     }
 }
+
+
+
+
