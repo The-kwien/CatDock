@@ -323,9 +323,12 @@ impl StatusWindow {
         graphics: &GraphicsContext,
         settings: &Settings,
     ) {
+        let count_changed = self.tray_icons.len() != icons.len();
         self.tray_icons = icons;
         self.icon_revision = self.icon_revision.wrapping_add(1);
-        if self.tray_open {
+        // 闪烁只会改图标内容，不会改变行数；只有数量变化才需要重排窗口。
+        // 拖动期间绝不能调用 place，否则窗口会被拉回保存坐标，看起来在闪。
+        if self.tray_open && count_changed && !self.moving {
             self.place(settings);
         }
         self.render(graphics, settings);
@@ -1480,6 +1483,7 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
 
 
 
