@@ -2866,10 +2866,14 @@ impl App {
                 let events = win.on_mouse_move(&self.graphics, &mut self.settings, x, y);
                 self.handle_events(events);
             }
-        } else if let Some(win) = self.app_manager.as_mut() {
-            if hwnd == win.hwnd() {
+        } else if self
+            .app_manager
+            .as_ref()
+            .map(|win| win.hwnd() == hwnd)
+            .unwrap_or(false)
+        {
+            if let Some(win) = self.app_manager.as_mut() {
                 win.on_mouse_move(&self.graphics, &self.settings, x, y);
-                return;
             }
         } else if self.add_window.as_ref().map(|win| win.hwnd() == hwnd).unwrap_or(false) {
             if let Some(win) = self.add_window.as_mut() {
@@ -2920,11 +2924,15 @@ impl App {
                 let events = win.on_lbutton_down(&self.graphics, &mut self.settings, x, y);
                 self.handle_events(events);
             }
-        } else if let Some(win) = self.app_manager.as_mut() {
-            if hwnd == win.hwnd() {
+        } else if self
+            .app_manager
+            .as_ref()
+            .map(|win| win.hwnd() == hwnd)
+            .unwrap_or(false)
+        {
+            if let Some(win) = self.app_manager.as_mut() {
                 let events = win.on_lbutton_down(&self.settings, x, y);
                 self.handle_events(events);
-                return;
             }
         } else if self.add_window.as_ref().map(|win| win.hwnd() == hwnd).unwrap_or(false) {
             if let Some(win) = self.add_window.as_mut() {
@@ -3028,6 +3036,7 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
 
 
 
