@@ -712,6 +712,33 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
             let _ = GetCursorPos(&mut point);
             let coordinates = ((point.x as u32 & 0xFFFF)
                 | ((point.y as u32 & 0xFFFF) << 16)) as usize;
+            if class.contains("WPFTaskbarIcon") {
+                // WPF TaskbarIcon 已经在右键序列里处理过，不再发按下/抬起，
+                // 只发一次上下文消息，避免菜单被打开两次后立刻关闭。
+                let _ = PostMessageW(
+                    icon.hwnd,
+                    icon.callback,
+                    WPARAM(coordinates),
+                    LPARAM(WM_CONTEXTMENU as isize),
+                );
+                for _ in 0..10 {
+                    std::thread::sleep(std::time::Duration::from_millis(30));
+                    promote_context_menu(icon.hwnd);
+                }
+                return true;
+            }
+            let _ = PostMessageW(
+                icon.hwnd,
+                icon.callback,
+                WPARAM(icon.uid as usize),
+                LPARAM(WM_RBUTTONDOWN as isize),
+            );
+            let _ = PostMessageW(
+                icon.hwnd,
+                icon.callback,
+                WPARAM(icon.uid as usize),
+                LPARAM(WM_RBUTTONUP as isize),
+            );
             let context_param = if class.contains("Electron_NotifyIconHostWindow")
                 || class.contains("NotifyIcon")
             {
@@ -725,8 +752,6 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
                 context_param,
                 LPARAM(WM_CONTEXTMENU as isize),
             );
-            std::thread::sleep(std::time::Duration::from_millis(60));
-            promote_context_menu(icon.hwnd);
             true
         } else {
             PostMessageW(
@@ -895,20 +920,15 @@ fn promote_context_menu(icon: HWND) {
             if owner != pid || hwnd == icon || !IsWindowVisible(hwnd).as_bool() {
                 continue;
             }
-            let mut class = [0u16; 128];
-            let len = GetClassNameW(hwnd, &mut class);
-            let class = wide::from_wide(&class[..len.max(0) as usize]);
-            if class.contains("HwndWrapper") || class == "#32768" || class.contains("Popup") {
-                let _ = SetWindowPos(
-                    hwnd,
-                    HWND_TOPMOST,
-                    0,
-                    0,
-                    0,
-                    0,
-                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
-                );
-            }
+            let _ = SetWindowPos(
+                hwnd,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
         }
     }
 }
@@ -918,4 +938,6 @@ unsafe extern "system" fn collect_menu_windows(hwnd: HWND, lparam: LPARAM) -> wi
     windows.push(hwnd);
     windows::Win32::Foundation::BOOL(1)
 }
+
+
 
