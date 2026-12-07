@@ -211,16 +211,32 @@ impl AppManagerWindow {
         if surface.begin_frame().is_err() { return; }
         let painter = Painter::new(surface.target(), graphics.dwrite());
         let s = self.scale;
-        painter.fill_rounded(layout.panel, 18.0 * s, palette.panel_top);
+        // 应用管理使用独立的不透明深色背景，避免透出桌面导致文字发虚。
+        let background = Color::rgb(20, 22, 30);
+        painter.fill_rounded(layout.panel, 18.0 * s, background);
+        painter.vertical_gradient(
+            layout.panel,
+            18.0 * s,
+            Color::rgb(34, 37, 50),
+            Color::rgb(16, 18, 26),
+        );
+        painter.stroke_rounded(
+            layout.panel,
+            18.0 * s,
+            Color::rgb(255, 255, 255).with_alpha(30),
+            1.0 * s,
+        );
         painter.text("应用管理", &formats.title, Rect::from_xywh(20.0*s, 16.0*s, 220.0*s, 40.0*s), palette.text, TextAlign::Leading);
-        painter.fill_rounded(layout.search, 10.0*s, Color::rgb(255,255,255).with_alpha(18));
+        painter.fill_rounded(layout.search, 10.0*s, Color::rgb(39, 43, 57));
         painter.text(if self.search.is_empty() { "搜索应用…" } else { &self.search }, &formats.body, layout.search.inset(12.0*s, 3.0*s), if self.search.is_empty() { palette.text.with_alpha(120) } else { palette.text }, TextAlign::Leading);
         painter.fill_rounded(layout.add, 9.0*s, palette.accent);
         painter.text("+ 添加", &formats.body, layout.add, Color::rgb(255,255,255), TextAlign::Center);
-        painter.fill_rounded(layout.sort, 9.0*s, Color::rgb(255,255,255).with_alpha(20));
+        painter.fill_rounded(layout.sort, 9.0*s, Color::rgb(39, 43, 57));
         painter.text("排序", &formats.body, layout.sort, palette.text, TextAlign::Center);
         painter.text("×", &formats.title, layout.close, palette.text, TextAlign::Center);
-        painter.fill_rounded(Rect::from_xywh(0.0, 0.0, SIDEBAR*s, HEIGHT*s), 0.0, Color::rgb(255,255,255).with_alpha(10));
+        painter.fill_rounded(Rect::from_xywh(0.0, 0.0, SIDEBAR*s, HEIGHT*s), 0.0, Color::rgb(14, 16, 23));
+        painter.line(Point::new(SIDEBAR*s, 0.0), Point::new(SIDEBAR*s, HEIGHT*s), Color::rgb(255,255,255).with_alpha(20), 1.0*s);
+        painter.line(Point::new(0.0, HEADER*s), Point::new(WIDTH*s, HEADER*s), Color::rgb(255,255,255).with_alpha(18), 1.0*s);
         for (index, rect) in layout.collections.iter().enumerate() {
             let collection = &settings.app_manager.collections[index];
             if index == self.selected { painter.fill_rounded(*rect, 8.0*s, palette.accent.with_alpha(45)); }
@@ -304,6 +320,8 @@ impl AppManagerWindow {
         }
     }
 }
+
+
 
 
 
