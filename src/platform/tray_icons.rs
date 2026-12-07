@@ -737,8 +737,6 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
                 context_param,
                 LPARAM(WM_CONTEXTMENU as isize),
             );
-            std::thread::sleep(std::time::Duration::from_millis(80));
-            promote_context_menu(icon.hwnd);
             true
         } else {
             PostMessageW(
@@ -925,6 +923,12 @@ unsafe extern "system" fn collect_menu_windows(hwnd: HWND, lparam: LPARAM) -> wi
     windows.push(hwnd);
     windows::Win32::Foundation::BOOL(1)
 }
+
+
+
+
+
+
 
 
 
