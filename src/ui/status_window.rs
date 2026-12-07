@@ -107,7 +107,7 @@ impl Clock {
     }
 
     fn time_text(&self, settings: &Settings) -> String {
-        if settings.status_bar.clock_24h {
+        if settings.status_bar.clock_24h && !settings.status_bar.clock_show_ampm {
             return format!("{:02}:{:02}", self.hour, self.minute);
         }
         let mut hour = self.hour % 12;
@@ -1573,6 +1573,7 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
 
 
 

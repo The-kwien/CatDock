@@ -181,8 +181,21 @@ impl BoolField {
             BoolField::DebugOverlay => settings.advanced.debug_overlay = value,
             BoolField::ShowCat => settings.appearance.show_cat = value,
             BoolField::ShowCatWhenHidden => settings.appearance.show_cat_when_hidden = value,
-            BoolField::Clock24h => settings.status_bar.clock_24h = value,
-            BoolField::ClockShowAmpm => settings.status_bar.clock_show_ampm = value,
+            BoolField::Clock24h => {
+                settings.status_bar.clock_24h = value;
+                // 24 小时制与上午/下午互斥，避免开了 24 小时制后
+                // “显示上午/下午”看起来完全没反应。
+                if value {
+                    settings.status_bar.clock_show_ampm = false;
+                }
+            }
+            BoolField::ClockShowAmpm => {
+                settings.status_bar.clock_show_ampm = value;
+                // 打开上午/下午时自动切到 12 小时制，保证立即可见。
+                if value {
+                    settings.status_bar.clock_24h = false;
+                }
+            }
             BoolField::ShowBluetooth => settings.status_bar.show_bluetooth = value,
             BoolField::EyeCareEnabled => settings.eye_care.enabled = value,
             BoolField::LowLevelColorApi => settings.eye_care.low_level_api = value,
@@ -757,6 +770,7 @@ pub enum ActionField {
     /// 联系作者。
     ContactAuthor,
 }
+
 
 
 

@@ -381,7 +381,7 @@ pub fn build_page(id: PageId) -> Page {
                 ),
                 toggle(
                     "显示上午/下午",
-                    "12 小时制时在时间前显示 AM/PM",
+                    "打开后自动切到 12 小时制并显示上午/下午",
                     BoolField::ClockShowAmpm,
                 ),
                 toggle(
@@ -546,6 +546,7 @@ pub fn build_page(id: PageId) -> Page {
         rows,
     }
 }
+
 
 
 
