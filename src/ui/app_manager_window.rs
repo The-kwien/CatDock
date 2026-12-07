@@ -316,7 +316,7 @@ impl AppManagerWindow {
         let hit = self.hit(settings, Point::new(x as f32, y as f32));
         match hit {
             Hit::Close => return vec![UiEvent::CloseAppManager],
-            Hit::Search => { self.search_focus = true; self.render(graphics, settings); }
+            Hit::Search => { self.search_focus = true; window::activate(self.hwnd); self.render(graphics, settings); }
             Hit::Add => return vec![UiEvent::OpenAppManagerAdd],
             Hit::Sort => {
                 settings.app_manager.sort_mode = (settings.app_manager.sort_mode + 1) % 4;
@@ -359,6 +359,7 @@ impl AppManagerWindow {
         }
     }
 }
+
 
 
 
