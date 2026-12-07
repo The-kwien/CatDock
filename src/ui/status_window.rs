@@ -418,12 +418,9 @@ impl StatusWindow {
             repaint = true;
         }
         let rect = window::window_rect(self.hwnd);
-        let tray_offset = if self.tray_open {
-            self.layout(settings).tray.map(|tray| tray.height()).unwrap_or(0.0)
-        } else {
-            0.0
-        };
-        let bar_top = rect.top + tray_offset;
+        // 状态栏横条永远贴窗口底部；上面展开的是托盘/音量面板，
+        // 不能用窗口 top 当横条位置，否则展开面板会被误判成“用户拖动”。
+        let bar_top = rect.bottom - BAR_HEIGHT * self.scale;
         let moved = (rect.left - self.saved.0 as f32).abs() > 0.5
             || (bar_top - self.saved.1 as f32).abs() > 0.5;
         if moved {
@@ -643,6 +640,7 @@ impl StatusWindow {
         }
         match self.hit(settings, Point::new(x as f32, y as f32)) {
             StatusHit::Chevron => {
+                self.volume_open = false;
                 self.tray_open = !self.tray_open;
                 if !self.tray_open {
                     self.hide_tooltip();
@@ -690,7 +688,13 @@ impl StatusWindow {
                     let _ = tray_icons::invoke(icon, false);
                 }
             }
-            StatusHit::Background => {}
+            StatusHit::Background => {
+                if self.volume_open {
+                    self.volume_open = false;
+                    self.place(settings);
+                    self.render(graphics, settings);
+                }
+            }
         }
     }
 
@@ -715,12 +719,10 @@ impl StatusWindow {
     /// 移动结束后保存位置。
     pub fn on_exit_size_move(&mut self) {
         let rect = window::window_rect(self.hwnd);
-        let tray_offset = if self.tray_open {
-            self.tray_height()
-        } else {
-            0.0
-        };
-        self.saved = (rect.left.round() as i32, (rect.top + tray_offset).round() as i32);
+        self.saved = (
+            rect.left.round() as i32,
+            (rect.bottom - BAR_HEIGHT * self.scale).round() as i32,
+        );
     }
 
     /// 绘制右下角的提示箭头（关闭箭头时保留一个几乎透明的触发角）。
@@ -1484,6 +1486,8 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
+
 
 
 
