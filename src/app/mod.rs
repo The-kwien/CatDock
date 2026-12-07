@@ -822,11 +822,26 @@ impl App {
                     .as_ref()
                     .map(|win| win.hwnd() == hwnd)
                     .unwrap_or(false);
+                let over_installed = self
+                    .installed_apps
+                    .as_ref()
+                    .map(|win| win.is_visible() && window::window_rect(win.hwnd()).contains(cursor))
+                    .unwrap_or(false);
+                let on_installed_hwnd = self
+                    .installed_apps
+                    .as_ref()
+                    .map(|win| win.hwnd() == hwnd)
+                    .unwrap_or(false);
                 let events = if over_settings || on_settings_hwnd {
                     match self.settings_window.as_mut() {
                         Some(win) => win.on_mouse_wheel(&self.graphics, &mut self.settings, delta),
                         None => Vec::new(),
                     }
+                } else if over_installed || on_installed_hwnd {
+                    if let Some(win) = self.installed_apps.as_mut() {
+                        win.on_mouse_wheel(&self.graphics, delta);
+                    }
+                    Vec::new()
                 } else if hwnd == self.dock.hwnd() {
                     self.dock.on_mouse_wheel()
                 } else if self
@@ -2891,6 +2906,8 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
 
 
 
