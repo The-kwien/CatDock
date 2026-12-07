@@ -6,10 +6,8 @@ use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::UI::Input::Ime::{
     ImmGetContext, ImmReleaseContext, ImmSetCompositionWindow, CFS_POINT, COMPOSITIONFORM,
 };
-use windows::Win32::UI::WindowsAndMessaging::{
-    GetWindowLongW, KillTimer, SetTimer, SetWindowLongW, SetWindowPos, GWL_STYLE,
-    SWP_FRAMECHANGED, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WS_THICKFRAME,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 use crate::core::error::AppResult;
 use crate::core::geometry::{Point, Rect, Size};
@@ -79,6 +77,7 @@ pub struct AppManagerWindow {
     renaming: Option<usize>,
     rename_text: String,
     sort_open: bool,
+    resizing: bool,
 }
 
 impl AppManagerWindow {
@@ -109,19 +108,6 @@ impl AppManagerWindow {
             None,
             windows::Win32::UI::WindowsAndMessaging::WS_EX_TOPMOST,
         )?;
-        unsafe {
-            let style = GetWindowLongW(hwnd, GWL_STYLE) as u32;
-            let _ = SetWindowLongW(hwnd, GWL_STYLE, (style | WS_THICKFRAME.0) as i32);
-            let _ = SetWindowPos(
-                hwnd,
-                None,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
-            );
-        }
         let surface = LayeredSurface::new(hwnd, size.width as u32, size.height as u32, dpi_value)?;
         Ok(Self {
             hwnd,
@@ -143,6 +129,7 @@ impl AppManagerWindow {
             renaming: None,
             rename_text: String::new(),
             sort_open: false,
+            resizing: false,
         })
     }
 
@@ -385,6 +372,16 @@ impl AppManagerWindow {
             }
             painter.text_clipped(&item.label, &formats.small, Rect::from_xywh(rect.left, icon_rect.bottom + 3.0*s, rect.width(), 20.0*s), palette.text, TextAlign::Center);
         }
+        let grip_x = self.width * s - 22.0*s;
+        let grip_y = self.height * s - 22.0*s;
+        for i in 0..3 {
+            painter.line(
+                Point::new(grip_x + i as f32 * 6.0*s, grip_y + 18.0*s),
+                Point::new(grip_x + 18.0*s, grip_y + i as f32 * 6.0*s),
+                Color::rgb(255,255,255).with_alpha(90),
+                1.0*s,
+            );
+        }
         if self.sort_open {
             let options = self.sort_options(settings);
             let menu = Rect::from_xywh(
@@ -420,6 +417,15 @@ impl AppManagerWindow {
     }
 
     pub fn on_mouse_move(&mut self, graphics: &GraphicsContext, settings: &Settings, x: i32, y: i32) {
+        if self.resizing {
+            let cursor = window::cursor_position();
+            let rect = window::window_rect(self.hwnd);
+            let width = (cursor.x - rect.left).max(720.0 * self.scale);
+            let height = (cursor.y - rect.top).max(500.0 * self.scale);
+            window::set_window_rect(self.hwnd, Rect::from_xywh(rect.left, rect.top, width, height));
+            self.on_size(graphics, settings, width as u32, height as u32);
+            return;
+        }
         let hit = self.hit(settings, Point::new(x as f32, y as f32));
         if self.hover != Some(hit) { self.hover = Some(hit); self.render(graphics, settings); }
     }
@@ -458,6 +464,10 @@ impl AppManagerWindow {
             window::activate(self.hwnd);
             self.render(graphics, settings);
         }
+    }
+
+    pub fn commit_active_rename(&mut self, settings: &mut Settings) -> bool {
+        self.commit_rename(settings)
     }
 
     fn commit_rename(&mut self, settings: &mut Settings) -> bool {
@@ -513,15 +523,34 @@ impl AppManagerWindow {
             }
             return Vec::new();
         }
+        if key == 0x1B {
+            return vec![UiEvent::CloseAppManager];
+        }
         if self.search_focus {
             if key == 0x08 { self.search.pop(); }
-            if key == 0x1B { self.search_focus = false; self.search.clear(); }
             self.render(graphics, settings);
         }
         Vec::new()
     }
 
+    pub fn on_lbutton_down(&mut self, settings: &Settings, x: i32, y: i32) -> Vec<UiEvent> {
+        if self.hit(settings, Point::new(x as f32, y as f32)) == Hit::Close {
+            return vec![UiEvent::CloseAppManager];
+        }
+        let point = Point::new(x as f32, y as f32);
+        if point.x > (self.width - 22.0) * self.scale && point.y > (self.height - 22.0) * self.scale {
+            self.resizing = true;
+            unsafe { SetCapture(self.hwnd); }
+        }
+        Vec::new()
+    }
+
     pub fn on_lbutton_up(&mut self, graphics: &GraphicsContext, settings: &mut Settings, x: i32, y: i32) -> Vec<UiEvent> {
+        if self.resizing {
+            self.resizing = false;
+            unsafe { let _ = ReleaseCapture(); }
+            return Vec::new();
+        }
         if self.renaming.is_some() {
             let changed = self.commit_rename(settings);
             self.render(graphics, settings);
@@ -637,6 +666,11 @@ impl AppManagerWindow {
         }
     }
 }
+
+
+
+
+
 
 
 
