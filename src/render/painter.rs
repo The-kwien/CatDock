@@ -1,4 +1,4 @@
-//! Direct2D 绘制辅助。
+﻿//! Direct2D 绘制辅助。
 //!
 //! `Painter` 把「画一个圆角矩形」「画一段文字」这类操作收敛成简单函数，
 //! 上层渲染代码不需要接触 COM 接口和 `Result`，出错时记录日志并继续绘制，
@@ -20,7 +20,7 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_WORD_WRAPPING_NO_WRAP,
 };
 
-use crate::core::geometry::{Point, Rect};
+use crate::core::geometry::{Point, Rect, Size};
 use crate::render::color::Color;
 
 /// 文本水平对齐方式。
@@ -316,6 +316,30 @@ impl<'a> Painter<'a> {
 
     /// 在矩形中绘制一段文字。
     ///
+    /// 测量文本在指定格式下的实际宽高（不换行，保留显式换行）。
+    pub fn measure_text(
+        dwrite: &IDWriteFactory,
+        text: &str,
+        format: &IDWriteTextFormat,
+        max_width: f32,
+    ) -> Option<Size> {
+        let wide: Vec<u16> = text.encode_utf16().collect();
+        let layout = unsafe {
+            dwrite
+                .CreateTextLayout(&wide, format, max_width.max(1.0), 4096.0)
+                .ok()?
+        };
+        unsafe {
+            let _ = layout.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            let mut metrics = windows::Win32::Graphics::DirectWrite::DWRITE_TEXT_METRICS::default();
+            layout.GetMetrics(&mut metrics).ok()?;
+            Some(Size::new(
+                metrics.widthIncludingTrailingWhitespace,
+                metrics.height,
+            ))
+        }
+    }
+
     /// 使用 `IDWriteTextLayout` 而不是 `DrawText`，因为布局对象可以单独设置
     /// 水平/垂直对齐，而不会影响其他文字（文本格式对象是共享的）。
     pub fn text(
@@ -382,3 +406,5 @@ impl<'a> Painter<'a> {
         value.to_d2d()
     }
 }
+
+

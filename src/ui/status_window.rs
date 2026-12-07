@@ -508,16 +508,17 @@ impl StatusWindow {
             self.hide_tooltip();
             return;
         }
-        let width_units: f32 = text
-            .chars()
-            .map(|ch| if ch.is_ascii() { 7.0 } else { 13.0 })
-            .sum();
-        let width = (width_units + 28.0 * self.scale).clamp(90.0 * self.scale, 640.0 * self.scale);
-        let height = 38.0 * self.scale;
+        let measured = Painter::measure_text(graphics.dwrite(), &text, &formats.small, 4096.0);
+        let text_width = measured.map(|size| size.width).unwrap_or(180.0 * self.scale);
+        let text_height = measured.map(|size| size.height).unwrap_or(20.0 * self.scale);
+        let width = (text_width + 22.0 * self.scale).clamp(80.0 * self.scale, 640.0 * self.scale);
+        let height = (text_height + 16.0 * self.scale).max(38.0 * self.scale);
         let status_rect = window::window_rect(self.hwnd);
         let center_x = status_rect.left + cell.center().x;
         let work = crate::settings::model::monitor_for(settings).work_area;
-        let x = (center_x - width * 0.5).clamp(work.left + 4.0, work.right - width - 4.0);
+        let min_x = work.left + 4.0;
+        let max_x = (work.right - width - 4.0).max(min_x);
+        let x = (center_x - width * 0.5).clamp(min_x, max_x);
         let mut y = status_rect.top - height - 8.0 * self.scale;
         if y < work.top + 4.0 {
             y = status_rect.bottom + 8.0 * self.scale;
@@ -1483,6 +1484,7 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
 
 
 
