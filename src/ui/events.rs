@@ -97,6 +97,29 @@ pub enum UiEvent {
     AddApplication,
     /// 打开「添加项目」窗口，并插入到第 n 个位置（0 = 最左侧）。
     AddApplicationAt(usize),
+    /// 修改项目。
+    EditItem(usize),
+    /// 在资源管理器中打开项目。
+    OpenInExplorer(usize),
+    /// 切换隐藏系统任务栏。
+    ToggleTaskbar,
+    /// 打开音量右键菜单。
+    OpenVolumeMenu,
+    /// 打开网络右键菜单。
+    OpenNetworkMenu,
+    /// 打开音量合成器。
+    OpenVolumeMixer,
+    /// 打开声音设置。
+    OpenSoundSettings,
+    /// 打开网络和 Internet 设置。
+    OpenNetworkSettings,
+    /// 修改已有项目。
+    UpdateItem {
+        /// 项目下标。
+        index: usize,
+        /// 修改后的草稿。
+        draft: ItemDraft,
+    },
     /// 添加分组（以选中的多个文件为子项）。
     AddGroup,
     /// 「添加项目」窗口确认，携带用户填写的草稿。
@@ -145,6 +168,9 @@ pub enum UiEvent {
     /// 联系作者（打开邮件客户端）。
     ContactAuthor,
 }
+
+
+
 
 
 

@@ -660,6 +660,12 @@ pub struct StatusBarSettings {
     pub show_arrow: bool,
     /// 自动隐藏延迟（秒）。
     pub hide_delay: f32,
+    /// 时间使用 24 小时制。
+    pub clock_24h: bool,
+    /// 12 小时制时显示上午/下午。
+    pub clock_show_ampm: bool,
+    /// 显示蓝牙按钮。
+    pub show_bluetooth: bool,
 }
 
 impl Default for StatusBarSettings {
@@ -681,6 +687,9 @@ impl Default for StatusBarSettings {
             auto_hide: false,
             show_arrow: true,
             hide_delay: 0.8,
+            clock_24h: true,
+            clock_show_ampm: true,
+            show_bluetooth: true,
         }
     }
 }
@@ -813,6 +822,7 @@ mod tests {
         );
     }
 }
+
 
 
 

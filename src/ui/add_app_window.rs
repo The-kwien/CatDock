@@ -49,6 +49,8 @@ pub struct AddAppWindow {
     visible: bool,
     /// 是否已注册鼠标离开跟踪。
     tracking_leave: bool,
+    /// 正在修改的项目下标；`None` 表示新增。
+    edit_index: Option<usize>,
 }
 
 impl AddAppWindow {
@@ -101,6 +103,7 @@ impl AddAppWindow {
             icons: IconLibrary::new(128, 16),
             visible: false,
             tracking_leave: false,
+            edit_index: None,
         })
     }
 
@@ -116,12 +119,41 @@ impl AddAppWindow {
 
     /// 显示窗口，并重置为空白草稿。
     pub fn show(&mut self, graphics: &GraphicsContext, settings: &Settings) {
+        self.edit_index = None;
         self.draft = default_draft();
         self.draft.allow_multiple = !settings.behavior.single_instance;
         self.focus = Some(FieldId::Target);
         self.hover = None;
         self.visible = true;
         // 重新把窗口放到屏幕中央（工作区可能因 AppBar 变化）。
+        let work = monitors::primary_work_area();
+        let rect = window::window_rect(self.hwnd);
+        window::set_window_rect(
+            self.hwnd,
+            Rect::from_xywh(
+                work.center().x - rect.width() * 0.5,
+                work.center().y - rect.height() * 0.5,
+                rect.width(),
+                rect.height(),
+            ),
+        );
+        window::show_normal(self.hwnd);
+        self.render(graphics, settings);
+    }
+
+    /// 打开「修改项目」，默认加载已有项目的全部信息。
+    pub fn show_edit(
+        &mut self,
+        index: usize,
+        item: &crate::dock::item::ItemSettings,
+        graphics: &GraphicsContext,
+        settings: &Settings,
+    ) {
+        self.edit_index = Some(index);
+        self.draft = ItemDraft::from_item(item);
+        self.focus = None;
+        self.hover = None;
+        self.visible = true;
         let work = monitors::primary_work_area();
         let rect = window::window_rect(self.hwnd);
         window::set_window_rect(
@@ -194,6 +226,7 @@ impl AddAppWindow {
             hover: self.hover,
             preview: preview.as_ref(),
             scale: self.scale,
+            editing: self.edit_index.is_some(),
         };
         if let Some(formats) = self.formats.as_ref() {
             add_view::draw(&painter, formats, &visual);
@@ -329,7 +362,13 @@ impl AddAppWindow {
             return vec![UiEvent::CloseAddItem];
         }
         if layout.confirm.contains(point) && self.draft.is_valid() {
-            events.push(UiEvent::AddItem(self.draft.clone()));
+            match self.edit_index {
+                Some(index) => events.push(UiEvent::UpdateItem {
+                    index,
+                    draft: self.draft.clone(),
+                }),
+                None => events.push(UiEvent::AddItem(self.draft.clone())),
+            }
         }
         events
     }
@@ -552,3 +591,6 @@ fn hit_control(layout: &AddAppLayout, point: Point) -> Option<Rect> {
     }
     None
 }
+
+
+

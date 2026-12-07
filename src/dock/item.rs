@@ -1,4 +1,4 @@
-//! Dock 图标项的数据模型。
+﻿//! Dock 图标项的数据模型。
 //!
 //! 一个 Dock 项有两种形态：
 //! - [`ItemKind::Application`]：直接启动一个目标；
@@ -332,6 +332,22 @@ impl Default for ItemDraft {
 }
 
 impl ItemDraft {
+    /// 从已有项目生成草稿，用于「修改项目」窗口。
+    pub fn from_item(item: &ItemSettings) -> Self {
+        Self {
+            kind: item.kind,
+            component: item.component,
+            manage_all_windows: item.manage_all_windows,
+            label: item.label.clone(),
+            target: item.target.clone(),
+            args: item.args.clone(),
+            working_dir: item.working_dir.clone(),
+            icon_path: item.custom_icon.clone(),
+            run_as_admin: item.run_as_admin,
+            allow_multiple: item.allow_multiple,
+        }
+    }
+
     /// 草稿是否可以直接确认。
     ///
     /// 组件不需要用户填写目标；其它类型必须有启动目标。
@@ -438,3 +454,4 @@ mod tests {
         }
     }
 }
+

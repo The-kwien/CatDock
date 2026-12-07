@@ -330,6 +330,20 @@ impl SettingsWindow {
         y: i32,
     ) -> Vec<UiEvent> {
         let point = Point::new(x as f32, y as f32);
+        // 正在拖动滑块：只更新数值并重绘，抬起鼠标后才真正应用设置。
+        if let Some(row_index) = self.drag_row {
+            let Some(Row::Slider { field, .. }) = self.row_at(row_index) else {
+                return Vec::new();
+            };
+            let layout = self.layout();
+            if let Some(row_layout) = layout.rows.iter().find(|row| row.row == row_index) {
+                let track = settings_view::slider_track(row_layout.control, self.scale);
+                let value = settings_view::slider_value(&field, track, point.x);
+                field.set(settings, value);
+                self.render(graphics, settings);
+            }
+            return Vec::new();
+        }
         // 正在拖动边缘：更新窗口大小（面板不能小于初始形态）。
         let resizing = self.resize.as_ref().map(|state| {
             (
@@ -637,7 +651,7 @@ impl SettingsWindow {
                 field.set(settings, x_value);
                 self.drag_row = Some(row_index);
                 window::capture_mouse(self.hwnd);
-                events.push(UiEvent::SettingsChanged);
+                self.render(graphics, settings);
             }
             Row::Text { .. } => {
                 self.editing_row = Some(row_index);
@@ -665,9 +679,9 @@ impl SettingsWindow {
             let height = self.panel.height / self.scale;
             return vec![UiEvent::SettingsWindowResized { width, height }];
         }
-        if self.drag_row.is_some() {
-            self.drag_row = None;
+        if self.drag_row.take().is_some() {
             window::release_mouse();
+            return vec![UiEvent::SettingsChanged];
         }
         Vec::new()
     }
@@ -830,6 +844,8 @@ fn action_to_event(action: ActionField) -> Option<UiEvent> {
         ActionField::ContactAuthor => Some(UiEvent::ContactAuthor),
     }
 }
+
+
 
 
 

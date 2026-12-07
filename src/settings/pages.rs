@@ -374,6 +374,21 @@ pub fn build_page(id: PageId) -> Page {
                     "自动隐藏后显示提示箭头；关闭后只保留不可见的触发角",
                     BoolField::StatusBarArrow,
                 ),
+                toggle(
+                    "24 小时制",
+                    "关闭后使用 12 小时制",
+                    BoolField::Clock24h,
+                ),
+                toggle(
+                    "显示上午/下午",
+                    "12 小时制时在时间前显示 AM/PM",
+                    BoolField::ClockShowAmpm,
+                ),
+                toggle(
+                    "显示蓝牙",
+                    "在状态栏显示蓝牙开关",
+                    BoolField::ShowBluetooth,
+                ),
                 slider(
                     "隐藏延迟",
                     "鼠标离开后等待多久缩到右下角",
@@ -525,6 +540,7 @@ pub fn build_page(id: PageId) -> Page {
         rows,
     }
 }
+
 
 
 

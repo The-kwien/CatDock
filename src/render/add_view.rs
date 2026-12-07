@@ -1,4 +1,4 @@
-//! 「添加项目」窗口的布局与绘制。
+﻿//! 「添加项目」窗口的布局与绘制。
 //!
 //! 与设置窗口保持同一套视觉语言：分层圆角面板、阴影、卡片式输入框、
 //! 强调色按钮与自绘开关。
@@ -272,6 +272,8 @@ pub struct AddAppVisual<'a> {
     pub preview: Option<&'a ID2D1Bitmap>,
     /// 缩放。
     pub scale: f32,
+    /// 是否处于「修改项目」模式。
+    pub editing: bool,
 }
 
 /// 绘制整个窗口。
@@ -294,7 +296,13 @@ pub fn draw(painter: &Painter<'_>, formats: &ScaledFormats, visual: &AddAppVisua
         layout.title_bar.width() * 0.6,
         layout.title_bar.height(),
     );
-    painter.text("添加项目", &formats.title, title_rect, palette.text, TextAlign::Leading);
+    painter.text(
+        if visual.editing { "修改项目" } else { "添加项目" },
+        &formats.title,
+        title_rect,
+        palette.text,
+        TextAlign::Leading,
+    );
     draw_close(painter, visual);
 
     // 预览图标。
@@ -667,3 +675,5 @@ fn draw_button(
         TextAlign::Center,
     );
 }
+
+

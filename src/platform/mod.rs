@@ -5,6 +5,7 @@
 
 pub mod appbar;
 pub mod audio;
+pub mod bluetooth;
 pub mod dialogs;
 pub mod dpi;
 pub mod dwm;
@@ -24,6 +25,9 @@ pub mod tray_hook;
 pub mod taskbar;
 pub mod tray;
 pub mod wide;
+pub mod wifi;
 pub mod window;
 pub mod window_capture;
+
+
 

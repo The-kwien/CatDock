@@ -67,6 +67,12 @@ pub enum BoolField {
     ShowCat,
     /// Dock 收起时仍显示小猫。
     ShowCatWhenHidden,
+    /// 时间使用 24 小时制。
+    Clock24h,
+    /// 显示上午/下午。
+    ClockShowAmpm,
+    /// 显示蓝牙按钮。
+    ShowBluetooth,
     /// 启用护眼。
     EyeCareEnabled,
     /// 使用低级色彩 API。
@@ -126,6 +132,9 @@ impl BoolField {
             BoolField::DebugOverlay => settings.advanced.debug_overlay,
             BoolField::ShowCat => settings.appearance.show_cat,
             BoolField::ShowCatWhenHidden => settings.appearance.show_cat_when_hidden,
+            BoolField::Clock24h => settings.status_bar.clock_24h,
+            BoolField::ClockShowAmpm => settings.status_bar.clock_show_ampm,
+            BoolField::ShowBluetooth => settings.status_bar.show_bluetooth,
             BoolField::EyeCareEnabled => settings.eye_care.enabled,
             BoolField::LowLevelColorApi => settings.eye_care.low_level_api,
             BoolField::ShowTempApps => settings.general.show_temp_apps,
@@ -172,6 +181,9 @@ impl BoolField {
             BoolField::DebugOverlay => settings.advanced.debug_overlay = value,
             BoolField::ShowCat => settings.appearance.show_cat = value,
             BoolField::ShowCatWhenHidden => settings.appearance.show_cat_when_hidden = value,
+            BoolField::Clock24h => settings.status_bar.clock_24h = value,
+            BoolField::ClockShowAmpm => settings.status_bar.clock_show_ampm = value,
+            BoolField::ShowBluetooth => settings.status_bar.show_bluetooth = value,
             BoolField::EyeCareEnabled => settings.eye_care.enabled = value,
             BoolField::LowLevelColorApi => settings.eye_care.low_level_api = value,
             BoolField::ShowTempApps => settings.general.show_temp_apps = value,
@@ -745,6 +757,7 @@ pub enum ActionField {
     /// 联系作者。
     ContactAuthor,
 }
+
 
 
 

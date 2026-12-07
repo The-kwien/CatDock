@@ -28,10 +28,18 @@ pub enum MenuCommand {
     Launch(usize),
     /// 为某个固定程序启动一个额外实例。
     LaunchExtra(usize),
-    /// 更换某个图标的图标文件。
-    ChangeIcon(usize),
-    /// 为某个图标设置自定义图标。
-    SetCustomIcon(usize),
+    /// 修改项目。
+    EditItem(usize),
+    /// 在资源管理器中打开项目。
+    OpenInExplorer(usize),
+    /// 切换隐藏系统任务栏。
+    ToggleTaskbar,
+    /// 打开音量合成器。
+    OpenVolumeMixer,
+    /// 打开声音设置。
+    OpenSoundSettings,
+    /// 打开网络和 Internet 设置。
+    OpenNetworkSettings,
     /// 展开某个分组子 Dock。
     OpenGroup(usize),
     /// 移除某个图标。
@@ -76,8 +84,12 @@ impl MenuCommand {
             MenuCommand::LaunchExtra(_) => return None,
             // 展开分组同样需要图标项信息。
             MenuCommand::OpenGroup(_) => return None,
-            MenuCommand::ChangeIcon(index) => UiEvent::ChangeIcon(*index),
-            MenuCommand::SetCustomIcon(index) => UiEvent::SetCustomIcon(*index),
+            MenuCommand::EditItem(index) => UiEvent::EditItem(*index),
+            MenuCommand::OpenInExplorer(index) => UiEvent::OpenInExplorer(*index),
+            MenuCommand::ToggleTaskbar => UiEvent::ToggleTaskbar,
+            MenuCommand::OpenVolumeMixer => UiEvent::OpenVolumeMixer,
+            MenuCommand::OpenSoundSettings => UiEvent::OpenSoundSettings,
+            MenuCommand::OpenNetworkSettings => UiEvent::OpenNetworkSettings,
             MenuCommand::RemoveItem(index) => UiEvent::RemoveItem(*index),
             MenuCommand::InsertAppAt(index) => UiEvent::AddApplicationAt(*index),
             MenuCommand::EmptyRecycleBin => UiEvent::EmptyRecycleBin,
@@ -160,4 +172,5 @@ impl MenuBuilder {
         self.commands.push(Some(command));
     }
 }
+
 

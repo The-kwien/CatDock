@@ -1,10 +1,11 @@
-//! 声音反馈。
+﻿//! 声音反馈。
 //!
 //! 设置系统里提供「启动应用时播放声音」与自定义 WAV 路径。
 //! 使用 `PlaySoundW` 异步播放，不会阻塞 UI 线程。
 
 use windows::Win32::Media::Audio::{
-    PlaySoundW, SND_ALIAS, SND_ASYNC, SND_FILENAME, SND_MEMORY, SND_NODEFAULT,
+    waveOutGetVolume, waveOutSetVolume, PlaySoundW, SND_ALIAS, SND_ASYNC, SND_FILENAME, SND_MEMORY,
+    SND_NODEFAULT,
 };
 
 use crate::platform::wide;
@@ -71,5 +72,27 @@ pub fn play_toggle(enabled: bool) {
             None,
             SND_ALIAS | SND_ASYNC | SND_NODEFAULT,
         );
+    }
+}
+
+/// 读取系统默认波形输出音量（0–100）。
+pub fn master_volume() -> u8 {
+    let mut value = 0u32;
+    unsafe {
+        if waveOutGetVolume(None, &mut value) != 0 {
+            return 50;
+        }
+    }
+    let left = value & 0xFFFF;
+    let right = (value >> 16) & 0xFFFF;
+    (((left + right) / 2) as f32 / 65535.0 * 100.0).round() as u8
+}
+
+/// 设置系统默认波形输出音量（0–100）。
+pub fn set_master_volume(percent: u8) {
+    let value = (percent.min(100) as u32 * 65535 / 100) as u16;
+    let packed = value as u32 | ((value as u32) << 16);
+    unsafe {
+        let _ = waveOutSetVolume(None, packed);
     }
 }

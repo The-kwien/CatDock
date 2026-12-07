@@ -22,6 +22,7 @@ use crate::render::graphics::GraphicsContext;
 use crate::render::painter::{Painter, TextAlign};
 use crate::render::settings_view::ScaledFormats;
 use crate::settings::model::Settings;
+use crate::ui::events::UiEvent;
 
 /// 窗口类名。
 pub const CLASS_NAME: &str = "NxDockStatusBar";
@@ -69,6 +70,10 @@ pub enum StatusHit {
     Clock,
     /// 第 n 个托盘图标。
     Tray(usize),
+    /// 蓝牙开关。
+    Bluetooth,
+    /// 音量滑块。
+    VolumeSlider,
     /// 空白区域（可拖动）。
     Background,
 }
@@ -99,17 +104,24 @@ impl Clock {
         }
     }
 
-    fn time_text(&self) -> String {
+    fn time_text(&self, settings: &Settings) -> String {
+        if settings.status_bar.clock_24h {
+            return format!("{:02}:{:02}", self.hour, self.minute);
+        }
         let mut hour = self.hour % 12;
         if hour == 0 {
             hour = 12;
         }
-        format!(
-            "{} {}:{:02}",
-            if self.afternoon { "下午" } else { "上午" },
-            hour,
-            self.minute
-        )
+        if settings.status_bar.clock_show_ampm {
+            format!(
+                "{} {}:{:02}",
+                if self.afternoon { "下午" } else { "上午" },
+                hour,
+                self.minute
+            )
+        } else {
+            format!("{}:{:02}", hour, self.minute)
+        }
     }
 
     fn date_text(&self) -> String {
@@ -125,8 +137,12 @@ struct Layout {
     ime: Option<Rect>,
     network: Option<Rect>,
     volume: Option<Rect>,
+    bluetooth: Option<Rect>,
+    volume_panel: Option<Rect>,
+    volume_slider: Option<Rect>,
     clock: Option<Rect>,
     tray: Option<Rect>,
+    tooltip: Option<Rect>,
     cells: Vec<Rect>,
 }
 
@@ -149,6 +165,13 @@ pub struct StatusWindow {
     hover: Option<StatusHit>,
     ime: ime::ImeState,
     clock: Clock,
+    wifi_signal: u8,
+    volume_level: u8,
+    bluetooth_on: bool,
+    volume_open: bool,
+    volume_drag: bool,
+    last_device_poll: Instant,
+    moving: bool,
     visible: bool,
     tracking_leave: bool,
     saved: (i32, i32),
@@ -224,6 +247,13 @@ impl StatusWindow {
             hover: None,
             ime,
             clock,
+            wifi_signal: 0,
+            volume_level: crate::platform::audio::master_volume(),
+            bluetooth_on: crate::platform::bluetooth::is_on(),
+            volume_open: false,
+            volume_drag: false,
+            last_device_poll: Instant::now(),
+            moving: false,
             visible: true,
             tracking_leave: false,
             saved,
@@ -272,6 +302,9 @@ impl StatusWindow {
     ) {
         self.tray_icons = icons;
         self.icon_revision = self.icon_revision.wrapping_add(1);
+        if self.moving {
+            return;
+        }
         if self.tray_open {
             self.place(settings);
         }
@@ -336,10 +369,28 @@ impl StatusWindow {
         }
         let clock = Clock::now();
         let ime = ime::current();
+        if self.moving {
+            return (false, false);
+        }
         let mut repaint = false;
         if clock != self.clock {
             self.clock = clock;
             repaint = true;
+        }
+        if self.last_device_poll.elapsed() >= std::time::Duration::from_secs(8) {
+            self.last_device_poll = Instant::now();
+            let wifi = crate::platform::wifi::signal_strength();
+            let volume = if self.volume_drag { self.volume_level } else { crate::platform::audio::master_volume() };
+            let bluetooth = crate::platform::bluetooth::is_on();
+            if wifi != self.wifi_signal
+                || volume != self.volume_level
+                || bluetooth != self.bluetooth_on
+            {
+                self.wifi_signal = wifi;
+                self.volume_level = volume;
+                self.bluetooth_on = bluetooth;
+                repaint = true;
+            }
         }
         if ime != self.ime {
             self.ime = ime;
@@ -440,6 +491,23 @@ impl StatusWindow {
         self.schedule_hide();
     }
 
+    /// 左键按下：音量滑块开始拖动。
+    pub fn on_lbutton_down(&mut self, settings: &Settings, x: i32, y: i32) {
+        if self.hit(settings, Point::new(x as f32, y as f32)) == StatusHit::VolumeSlider {
+            self.volume_drag = true;
+            crate::platform::window::capture_mouse(self.hwnd);
+            self.set_volume_from_x(settings, x);
+        }
+    }
+
+    fn set_volume_from_x(&mut self, settings: &Settings, x: i32) {
+        if let Some(slider) = self.layout(settings).volume_slider {
+            let ratio = ((x as f32 - slider.left) / slider.width()).clamp(0.0, 1.0);
+            self.volume_level = (ratio * 100.0).round() as u8;
+            crate::platform::audio::set_master_volume(self.volume_level);
+        }
+    }
+
     /// 左键抬起。
     pub fn on_lbutton_up(
         &mut self,
@@ -448,6 +516,12 @@ impl StatusWindow {
         x: i32,
         y: i32,
     ) {
+        crate::platform::window::raise_normal(self.hwnd);
+        if self.volume_drag {
+            self.volume_drag = false;
+            crate::platform::window::release_mouse();
+            return;
+        }
         if self.collapsed {
             self.expand(graphics, settings);
             return;
@@ -471,7 +545,22 @@ impl StatusWindow {
                 let _ = crate::platform::shell::open_folder("ms-availablenetworks:");
             }
             StatusHit::Volume => {
-                let _ = crate::platform::shell::open_folder("ms-settings:sound");
+                self.volume_open = !self.volume_open;
+                self.tray_open = false;
+                self.place(settings);
+                self.render(graphics, settings);
+            }
+            StatusHit::Bluetooth => {
+                self.bluetooth_on = crate::platform::bluetooth::toggle();
+                self.render(graphics, settings);
+            }
+            StatusHit::VolumeSlider => {
+                if let Some(slider) = self.layout(settings).volume_slider {
+                    let ratio = ((x as f32 - slider.left) / slider.width()).clamp(0.0, 1.0);
+                    self.volume_level = (ratio * 100.0).round() as u8;
+                    crate::platform::audio::set_master_volume(self.volume_level);
+                    self.render(graphics, settings);
+                }
             }
             StatusHit::Clock => {
                 let _ = crate::platform::shell::open_folder("ms-settings:dateandtime");
@@ -492,14 +581,20 @@ impl StatusWindow {
     }
 
     /// 右键抬起：对托盘图标弹出程序菜单。
-    pub fn on_rbutton_up(&self, settings: &Settings, x: i32, y: i32) {
+    pub fn on_rbutton_up(&self, settings: &Settings, x: i32, y: i32) -> Option<UiEvent> {
         if settings.status_bar.layer == 1 {
             crate::platform::window::raise_normal(self.hwnd);
         }
-        if let StatusHit::Tray(index) = self.hit(settings, Point::new(x as f32, y as f32)) {
-            if let Some(icon) = self.tray_icons.get(index) {
-                let _ = tray_icons::invoke(icon, true);
+        match self.hit(settings, Point::new(x as f32, y as f32)) {
+            StatusHit::Tray(index) => {
+                if let Some(icon) = self.tray_icons.get(index) {
+                    let _ = tray_icons::invoke(icon, true);
+                }
+                None
             }
+            StatusHit::Volume => Some(UiEvent::OpenVolumeMenu),
+            StatusHit::Network => Some(UiEvent::OpenNetworkMenu),
+            _ => None,
         }
     }
 
@@ -576,6 +671,11 @@ impl StatusWindow {
         let dim_color = text_color.with_alpha(170);
         let border_color = Color::rgb(255, 255, 255).with_alpha(28);
         let hover_color = Color::rgb(255, 255, 255).with_alpha(38);
+        let accent = Color::rgb(
+            ((settings.theme.accent_color >> 16) & 0xFF) as u8,
+            ((settings.theme.accent_color >> 8) & 0xFF) as u8,
+            (settings.theme.accent_color & 0xFF) as u8,
+        );
         let scale = self.scale;
         if let Err(err) = surface.begin_frame() {
             crate::core::log::warn(format!("状态栏开始绘制失败: {err}"));
@@ -654,9 +754,10 @@ impl StatusWindow {
                     );
                 }
             }
-            // 悬停提示：在图标附近画一个小标签。
-            if let Some(StatusHit::Tray(index)) = self.hover {
-                if let (Some(cell), Some(icon)) = (layout.cells.get(index), self.tray_icons.get(index)) {
+            // 漫画气泡提示：固定在托盘上方，不透明，带向下的小尾巴。
+            if let (Some(tooltip), Some(StatusHit::Tray(index))) = (layout.tooltip, self.hover) {
+                if let Some(cell) = layout.cells.get(index) {
+                if let Some(icon) = self.tray_icons.get(index) {
                     let text = if icon.tooltip.trim().is_empty() {
                         std::path::Path::new(&icon.exe_path)
                             .file_stem()
@@ -666,55 +767,89 @@ impl StatusWindow {
                         icon.tooltip.clone()
                     };
                     if !text.is_empty() {
-                        let width = (panel.width() - 8.0 * scale).max(60.0 * scale);
-                        let inner = (width - 12.0 * scale).max(10.0 * scale);
-                        let max_chars = ((inner / (7.5 * scale)).floor() as usize).max(4);
-                        let lines = wrap_text(&text, max_chars);
-                        let line_height = 15.0 * scale;
-                        let height = lines.len() as f32 * line_height + 8.0 * scale;
-                        let mut top = cell.top - height - 4.0 * scale;
-                        if top < 2.0 * scale {
-                            top = cell.bottom + 4.0 * scale;
-                        }
-                        let top = top.clamp(
-                            2.0 * scale,
-                            (panel.height() - height - 2.0 * scale).max(2.0 * scale),
+                        let width = (text.chars().count() as f32 * 7.5 * scale + 24.0 * scale)
+                            .clamp(80.0 * scale, panel.width() - 8.0 * scale);
+                        let bubble_height = 34.0 * scale;
+                        let left = (cell.center().x - width * 0.5)
+                            .clamp(4.0 * scale, panel.width() - width - 4.0 * scale);
+                        let bubble = Rect::from_xywh(
+                            left,
+                            tooltip.top + 4.0 * scale,
+                            width,
+                            bubble_height,
                         );
-                        let left = cell
-                            .left
-                            .min(panel.right - width - 4.0 * scale)
-                            .max(4.0 * scale);
-                        let rect = Rect::from_xywh(left, top, width, height);
                         painter.fill_rounded(
-                            rect,
-                            5.0 * scale,
-                            Color::rgb(16, 18, 24).with_alpha(248),
+                            bubble,
+                            10.0 * scale,
+                            Color::rgb(255, 255, 255),
                         );
                         painter.stroke_rounded(
-                            rect,
-                            5.0 * scale,
-                            border_color,
-                            1.0,
+                            bubble,
+                            10.0 * scale,
+                            Color::rgb(22, 24, 30),
+                            1.5 * scale,
                         );
-                        for (line_index, line) in lines.iter().enumerate() {
-                            painter.text_clipped(
-                                line,
-                                &formats.small,
-                                Rect::from_xywh(
-                                    rect.left + 6.0 * scale,
-                                    rect.top + 4.0 * scale + line_index as f32 * line_height,
-                                    inner,
-                                    line_height,
-                                ),
-                                text_color,
-                                TextAlign::Leading,
-                            );
-                        }
+                        let tail_x = cell.center().x.clamp(
+                            bubble.left + 14.0 * scale,
+                            bubble.right - 14.0 * scale,
+                        );
+                        painter.fill_triangle(
+                            Point::new(tail_x - 6.0 * scale, bubble.bottom - 1.0),
+                            Point::new(tail_x + 6.0 * scale, bubble.bottom - 1.0),
+                            Point::new(tail_x, bubble.bottom + 9.0 * scale),
+                            Color::rgb(255, 255, 255),
+                        );
+                        painter.text_clipped(
+                            &text,
+                            &formats.small,
+                            bubble.inset(8.0 * scale, 0.0),
+                            Color::rgb(20, 22, 28),
+                            TextAlign::Center,
+                        );
                     }
                 }
             }
+            }
         }
-
+        if let Some(panel) = layout.volume_panel {
+            painter.fill_rounded(panel, RADIUS * scale, panel_color);
+            painter.stroke_rounded(panel, RADIUS * scale, border_color, 1.0);
+            if let Some(slider) = layout.volume_slider {
+                let level = self.volume_level as f32 / 100.0;
+                painter.fill_rounded(
+                    slider,
+                    4.0 * scale,
+                    Color::rgb(255, 255, 255).with_alpha(40),
+                );
+                painter.fill_rounded(
+                    Rect::new(
+                        slider.left,
+                        slider.top,
+                        slider.left + slider.width() * level,
+                        slider.bottom,
+                    ),
+                    4.0 * scale,
+                    accent,
+                );
+                painter.fill_circle(
+                    Point::new(slider.left + slider.width() * level, slider.center().y),
+                    7.0 * scale,
+                    text_color,
+                );
+                painter.text(
+                    &format!("{}%", self.volume_level),
+                    &formats.small,
+                    Rect::from_xywh(
+                        panel.right - 66.0 * scale,
+                        panel.top + 4.0 * scale,
+                        58.0 * scale,
+                        16.0 * scale,
+                    ),
+                    text_color,
+                    TextAlign::Trailing,
+                );
+            }
+        }
         // 横条上的控件。
         if let Some(chevron) = layout.chevron {
             self.draw_button_background(&painter, chevron, StatusHit::Chevron);
@@ -740,10 +875,22 @@ impl StatusWindow {
         if let Some(network) = layout.network {
             self.draw_button_background(&painter, network, StatusHit::Network);
             self.draw_glyph(&painter, formats, network, "\u{E701}", text_color);
+            draw_level_bars(&painter, network, self.wifi_signal, text_color, scale);
         }
         if let Some(volume) = layout.volume {
             self.draw_button_background(&painter, volume, StatusHit::Volume);
             self.draw_glyph(&painter, formats, volume, "\u{E767}", text_color);
+            draw_level_bars(&painter, volume, self.volume_level, text_color, scale);
+        }
+        if let Some(bluetooth) = layout.bluetooth {
+            self.draw_button_background(&painter, bluetooth, StatusHit::Bluetooth);
+            self.draw_glyph(
+                &painter,
+                formats,
+                bluetooth,
+                "\u{E702}",
+                if self.bluetooth_on { text_color } else { dim_color },
+            );
         }
         if let Some(clock) = layout.clock {
             self.draw_button_background(&painter, clock, StatusHit::Clock);
@@ -754,7 +901,7 @@ impl StatusWindow {
                 clock.height() * 0.55,
             );
             painter.text(
-                &self.clock.time_text(),
+                &self.clock.time_text(settings),
                 &formats.value,
                 time_rect,
                 text_color,
@@ -816,6 +963,10 @@ impl StatusWindow {
             content += button;
             count += 1;
         }
+        if options.show_bluetooth {
+            content += button;
+            count += 1;
+        }
         if options.show_clock {
             content += clock_width;
             count += 1;
@@ -834,12 +985,24 @@ impl StatusWindow {
         let tray_height = tray_padding * 2.0
             + rows as f32 * cell
             + (rows.saturating_sub(1)) as f32 * tray_gap;
+        let volume_height = if self.volume_open { 58.0 * scale } else { 0.0 };
+        let tooltip_height = if self.tray_open
+            && matches!(self.hover, Some(StatusHit::Tray(_)))
+        {
+            54.0 * scale
+        } else {
+            0.0
+        };
         let width = if self.tray_open {
             bar_width.max(tray_width)
         } else {
             bar_width
-        };
-        let height = bar_height + if self.tray_open { tray_height } else { 0.0 };
+        }
+        .max(if self.volume_open { 220.0 * scale } else { 0.0 });
+        let height = bar_height
+            + if self.tray_open { tray_height } else { 0.0 }
+            + volume_height
+            + tooltip_height;
         let bar = Rect::from_xywh(0.0, height - bar_height, width, bar_height);
 
         let mut layout = Layout {
@@ -849,10 +1012,24 @@ impl StatusWindow {
             ime: None,
             network: None,
             volume: None,
+            bluetooth: None,
+            volume_panel: None,
+            volume_slider: None,
             clock: None,
             tray: None,
+            tooltip: None,
             cells: Vec::new(),
         };
+        if self.volume_open {
+            let panel = Rect::from_xywh(0.0, bar.top - volume_height, width, volume_height);
+            layout.volume_panel = Some(panel);
+            layout.volume_slider = Some(Rect::from_xywh(
+                16.0 * scale,
+                panel.top + 20.0 * scale,
+                width - 32.0 * scale,
+                18.0 * scale,
+            ));
+        }
         let mut x = padding;
         let button_y = bar.top + (bar_height - button) * 0.5;
         if options.show_tray {
@@ -869,6 +1046,10 @@ impl StatusWindow {
         }
         if options.show_volume {
             layout.volume = Some(Rect::from_xywh(x, button_y, button, button));
+            x += button + gap;
+        }
+        if options.show_bluetooth {
+            layout.bluetooth = Some(Rect::from_xywh(x, button_y, button, button));
         }
         if options.show_clock {
             layout.clock = Some(Rect::from_xywh(
@@ -878,8 +1059,11 @@ impl StatusWindow {
                 bar_height - 6.0 * scale,
             ));
         }
+        if tooltip_height > 0.0 {
+            layout.tooltip = Some(Rect::from_xywh(0.0, 0.0, width, tooltip_height));
+        }
         if self.tray_open {
-            let tray_rect = Rect::from_xywh(0.0, 0.0, width, tray_height);
+            let tray_rect = Rect::from_xywh(0.0, tooltip_height, width, tray_height);
             layout.tray = Some(tray_rect);
             let content_width = columns as f32 * cell + (columns.saturating_sub(1)) as f32 * tray_gap;
             let start_x = (width - content_width) * 0.5;
@@ -888,7 +1072,7 @@ impl StatusWindow {
                 let row = index / TRAY_COLUMNS;
                 layout.cells.push(Rect::from_xywh(
                     start_x + column as f32 * (cell + tray_gap),
-                    tray_padding + row as f32 * (cell + tray_gap),
+                    tooltip_height + tray_padding + row as f32 * (cell + tray_gap),
                     cell,
                     cell,
                 ));
@@ -918,6 +1102,16 @@ impl StatusWindow {
         if let Some(volume) = layout.volume {
             if volume.contains(point) {
                 return StatusHit::Volume;
+            }
+        }
+        if let Some(bluetooth) = layout.bluetooth {
+            if bluetooth.contains(point) {
+                return StatusHit::Bluetooth;
+            }
+        }
+        if let Some(slider) = layout.volume_slider {
+            if slider.contains(point) {
+                return StatusHit::VolumeSlider;
             }
         }
         if let Some(clock) = layout.clock {
@@ -962,6 +1156,7 @@ impl StatusWindow {
         self.hide_deadline = None;
         self.place(settings);
         self.apply_layer(settings);
+        crate::platform::window::raise_normal(self.hwnd);
         self.render(graphics, settings);
     }
 
@@ -1021,6 +1216,11 @@ impl StatusWindow {
                 crate::platform::window::send_to_bottom(self.hwnd);
             }
         }
+    }
+
+    /// 拖动窗口期间暂停重绘，避免托盘图标闪烁造成卡顿。
+    pub fn set_moving(&mut self, moving: bool) {
+        self.moving = moving;
     }
 
     /// 当前托盘区高度。
@@ -1177,6 +1377,56 @@ pub fn rect_of(hwnd: HWND) -> Rect {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, scale: f32) {
+    let level = level.min(100);
+    let bar_w = 2.5 * scale;
+    let gap = 2.0 * scale;
+    let total = bar_w * 4.0 + gap * 3.0;
+    let left = rect.right - total - 4.0 * scale;
+    let bottom = rect.bottom - 7.0 * scale;
+    for index in 0..4 {
+        let height = (4.0 + index as f32 * 3.0) * scale;
+        let threshold = (index as f32 + 1.0) * 25.0;
+        let bar_color = if level as f32 >= threshold {
+            color
+        } else {
+            color.with_alpha(50)
+        };
+        painter.fill_rounded(
+            Rect::from_xywh(
+                left + index as f32 * (bar_w + gap),
+                bottom - height,
+                bar_w,
+                height,
+            ),
+            1.0 * scale,
+            bar_color,
+        );
+    }
+}
 
 
 

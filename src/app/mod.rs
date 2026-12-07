@@ -13,7 +13,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetMessageW, LoadIconW, PostQuitMessage, TranslateMessage, IDI_APPLICATION,
     MSG, WM_ACTIVATE, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_KEYDOWN,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCHITTEST, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WM_SETCURSOR, WM_SETTINGCHANGE, WM_TIMER, WM_COPYDATA, WM_EXITSIZEMOVE,
+    WM_RBUTTONUP, WM_SETCURSOR, WM_SETTINGCHANGE, WM_TIMER, WM_COPYDATA, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE,
     HTCAPTION, HTTRANSPARENT, KillTimer, MA_NOACTIVATE, SetTimer, WM_MOUSEACTIVATE, WS_EX_TOOLWINDOW,
     WS_POPUP,
 };
@@ -539,6 +539,20 @@ impl App {
         }
 
         match message {
+            WM_ENTERSIZEMOVE => {
+                if self
+                    .status
+                    .as_ref()
+                    .map(|status| status.hwnd() == hwnd)
+                    .unwrap_or(false)
+                {
+                    if let Some(status) = self.status.as_mut() {
+                        status.set_moving(true);
+                    }
+                    return Some(LRESULT(0));
+                }
+                None
+            }
             WM_EXITSIZEMOVE => {
                 if self
                     .status
@@ -711,7 +725,9 @@ impl App {
                     .unwrap_or(false)
                 {
                     if let Some(status) = self.status.as_ref() {
-                        status.on_rbutton_up(&self.settings, x, y);
+                        if let Some(event) = status.on_rbutton_up(&self.settings, x, y) {
+                            self.handle_events(vec![event]);
+                        }
                     }
                 }
                 Some(LRESULT(0))
@@ -1074,8 +1090,26 @@ impl App {
                 self.add_insert_at = Some(index);
                 self.open_add_window();
             }
+            UiEvent::EditItem(index) => self.open_edit_window(index),
+            UiEvent::OpenInExplorer(index) => self.open_in_explorer(index),
+            UiEvent::ToggleTaskbar => {
+                self.settings.general.hide_taskbar = !self.settings.general.hide_taskbar;
+                self.apply_settings_changed();
+            }
+            UiEvent::OpenVolumeMenu => self.open_volume_menu(),
+            UiEvent::OpenNetworkMenu => self.open_network_menu(),
+            UiEvent::OpenVolumeMixer => {
+                let _ = std::process::Command::new("sndvol.exe").spawn();
+            }
+            UiEvent::OpenSoundSettings => {
+                let _ = crate::platform::shell::launch("ms-settings:sound", "", "", false, false);
+            }
+            UiEvent::OpenNetworkSettings => {
+                let _ = crate::platform::shell::launch("ms-settings:network", "", "", false, false);
+            }
             UiEvent::AddGroup => self.add_group(),
             UiEvent::AddItem(draft) => self.add_draft(draft),
+            UiEvent::UpdateItem { index, draft } => self.update_draft(index, draft),
             UiEvent::CloseAddItem => self.close_add_window(),
             UiEvent::ChangeIcon(index) => self.change_icon(index, false),
             UiEvent::SetCustomIcon(index) => self.change_icon(index, true),
@@ -1654,6 +1688,77 @@ impl App {
         self.apply_settings_changed();
     }
 
+    /// 修改已有项目（保留 id 与子项）。
+    fn update_draft(&mut self, index: usize, draft: ItemDraft) {
+        if draft.target.trim().is_empty() || index >= self.settings.items.len() {
+            return;
+        }
+        let mut item = draft.to_item();
+        if let Some(old) = self.settings.items.get(index) {
+            item.id = old.id;
+            item.icon_source = old.icon_source.clone();
+            item.icon_index = old.icon_index;
+            item.children = old.children.clone();
+        }
+        self.settings.items[index] = item;
+        self.close_add_window();
+        self.apply_settings_changed();
+    }
+
+    /// 在资源管理器中选中项目。
+    fn open_in_explorer(&mut self, index: usize) {
+        let Some(item) = self.settings.items.get(index) else {
+            return;
+        };
+        let target = item.target.clone();
+        if std::path::Path::new(&target).is_file() {
+            let _ = std::process::Command::new("explorer.exe")
+                .arg(format!("/select,{target}"))
+                .spawn();
+        } else {
+            let parent = std::path::Path::new(&target)
+                .parent()
+                .map(|path| path.to_string_lossy().to_string())
+                .unwrap_or(target);
+            let _ = crate::platform::shell::open_folder(&parent);
+        }
+    }
+
+    /// 音量右键菜单。
+    fn open_volume_menu(&mut self) {
+        let mut builder = MenuBuilder::new();
+        builder.item("打开音量合成器", MenuCommand::OpenVolumeMixer);
+        builder.item("声音设置", MenuCommand::OpenSoundSettings);
+        self.open_menu(builder.build());
+    }
+
+    /// 网络右键菜单。
+    fn open_network_menu(&mut self) {
+        let mut builder = MenuBuilder::new();
+        builder.item("网络和 Internet 设置", MenuCommand::OpenNetworkSettings);
+        self.open_menu(builder.build());
+    }
+
+    /// 打开「修改项目」窗口。
+    fn open_edit_window(&mut self, index: usize) {
+        let Some(item) = self.settings.items.get(index).cloned() else {
+            return;
+        };
+        if self.add_window.is_none() {
+            match AddAppWindow::new(&self.graphics, &self.settings) {
+                Ok(win) => self.add_window = Some(win),
+                Err(err) => {
+                    log::error(format!("创建「修改项目」窗口失败: {err}"));
+                    return;
+                }
+            }
+        }
+        self.hide_subdock();
+        if let Some(win) = self.add_window.as_mut() {
+            win.show_edit(index, &item, &self.graphics, &self.settings);
+        }
+    }
+
     /// 添加一个分组（从多个文件构建）。
     fn add_group(&mut self) {
         let owner = self.settings_window.as_ref().map(|win| win.hwnd()).unwrap_or_default();
@@ -2186,6 +2291,15 @@ impl App {
         if hwnd == self.dock.hwnd() {
             self.dock.on_lbutton_down(x, y);
         } else if self
+            .status
+            .as_ref()
+            .map(|status| status.hwnd() == hwnd)
+            .unwrap_or(false)
+        {
+            if let Some(status) = self.status.as_mut() {
+                status.on_lbutton_down(&self.settings, x, y);
+            }
+        } else if self
             .settings_window
             .as_ref()
             .map(|win| win.hwnd() == hwnd)
@@ -2247,6 +2361,14 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
+
+
+
+
+
+
 
 
 

@@ -724,6 +724,7 @@ impl DockWindow {
             if activation != EdgeActivation::None {
                 log::debug(format!("边缘激活: {activation:?}"));
                 self.state.request_reveal();
+                window::raise_normal(self.hwnd);
             }
         }
 
@@ -869,6 +870,7 @@ impl DockWindow {
 
         if self.settings.behavior.auto_hide && !self.state.is_revealed() && !self.manual_hidden {
             self.state.request_reveal();
+            window::raise_normal(self.hwnd);
         }
         self.dirty = true;
         self.set_active(
@@ -1483,9 +1485,46 @@ impl DockWindow {
             self.active,
             self.slot_count(),
         );
+        // 光标落在“放大后图标的视觉中心”时，把它换算回基础布局中心，
+        // 否则左右两个邻居到光标的距离不相等，会出现一边大一边小。
+        let mut cursor = self.cursor_along();
+        if let Some(value) = cursor {
+            let candidates: Vec<(usize, f32, f32)> = (0..self.slot_count())
+                .filter_map(|index| {
+                    let current = self.geometry.slot(index)?;
+                    let base_slot = base.slot(index)?;
+                    Some((
+                        index,
+                        if self.settings.position.edge.is_horizontal() {
+                            current.center.x
+                        } else {
+                            current.center.y
+                        },
+                        if self.settings.position.edge.is_horizontal() {
+                            base_slot.center.x
+                        } else {
+                            base_slot.center.y
+                        },
+                    ))
+                })
+                .collect();
+            if let Some((_, current_center, base_center)) = candidates
+                .into_iter()
+                .min_by(|a, b| {
+                    (value - a.1)
+                        .abs()
+                        .partial_cmp(&(value - b.1).abs())
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+            {
+                if (value - current_center).abs() < self.model.metrics.icon_size * 0.75 {
+                    cursor = Some(base_center + (value - current_center));
+                }
+            }
+        }
         self.fx_animating = self.fx.step(
             dt,
-            self.cursor_along(),
+            cursor,
             &base,
             self.model.metrics.icon_size,
         );
@@ -1742,8 +1781,11 @@ impl DockWindow {
         builder.item(self.menu_text("在左侧插入应用"), MenuCommand::InsertAppAt(index));
         builder.item(self.menu_text("在右侧插入应用"), MenuCommand::InsertAppAt(index + 1));
         builder.separator();
-        builder.item(self.menu_text("更换图标…"), MenuCommand::ChangeIcon(index));
-        builder.item(self.menu_text("自定义图标…"), MenuCommand::SetCustomIcon(index));
+        builder.item(self.menu_text("修改项目…"), MenuCommand::EditItem(index));
+        builder.item(
+            self.menu_text("在资源管理器中打开"),
+            MenuCommand::OpenInExplorer(index),
+        );
         builder.item(self.menu_text("设置…"), MenuCommand::OpenSettings);
         builder.separator();
         builder.item(self.menu_text("从 Dock 移除"), MenuCommand::RemoveItem(index));
@@ -1812,6 +1854,11 @@ impl DockWindow {
         builder.item(
             if self.manual_hidden { self.menu_text("显示 Dock") } else { self.menu_text("隐藏 Dock") },
             MenuCommand::ToggleDockVisible,
+        );
+        builder.item_checked(
+            self.menu_text("隐藏系统任务栏"),
+            MenuCommand::ToggleTaskbar,
+            self.settings.general.hide_taskbar,
         );
         builder.separator();
         builder.item(self.menu_text("添加应用…"), MenuCommand::AddApplication);
@@ -1901,6 +1948,10 @@ fn normalize_path(path: &str) -> String {
     let without_trailing = trimmed.trim_end_matches(|ch| ch == '\\' || ch == '/');
     without_trailing.replace('/', "\\").to_ascii_lowercase()
 }
+
+
+
+
 
 
 
