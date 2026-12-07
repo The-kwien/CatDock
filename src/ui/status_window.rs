@@ -11,6 +11,7 @@ use windows::Win32::Graphics::DirectWrite::IDWriteTextFormat;
 use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::UI::WindowsAndMessaging::{
     GetWindowRect, KillTimer, SetTimer, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
+    WS_EX_TRANSPARENT,
 };
 
 use crate::core::error::AppResult;
@@ -26,6 +27,7 @@ use crate::ui::events::UiEvent;
 
 /// 窗口类名。
 pub const CLASS_NAME: &str = "NxDockStatusBar";
+const TOOLTIP_CLASS: &str = "NxDockTrayTooltip";
 /// 定时器 ID。
 const TIMER_ID: usize = 0x5A11;
 /// 刷新间隔（毫秒）。
@@ -143,7 +145,6 @@ struct Layout {
     clock: Option<Rect>,
     clock_hit: Option<Rect>,
     tray: Option<Rect>,
-    tooltip: Option<Rect>,
     cells: Vec<Rect>,
 }
 
@@ -173,6 +174,8 @@ pub struct StatusWindow {
     volume_drag: bool,
     last_device_poll: Instant,
     moving: bool,
+    tooltip_hwnd: Option<HWND>,
+    tooltip_surface: Option<LayeredSurface>,
     visible: bool,
     tracking_leave: bool,
     saved: (i32, i32),
@@ -218,7 +221,7 @@ impl StatusWindow {
                 bar_height.max(1.0),
             ),
             None,
-            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
         )?;
         let surface = match LayeredSurface::new(
             hwnd,
@@ -231,6 +234,23 @@ impl StatusWindow {
                 window::destroy(hwnd);
                 return Err(err);
             }
+        };
+        let _ = window::register_class(TOOLTIP_CLASS, crate::app::window_proc::main_proc);
+        let (tooltip_hwnd, tooltip_surface) = match window::create_layered_popup(
+            TOOLTIP_CLASS,
+            "NxDockTrayTooltip",
+            Rect::from_xywh(0.0, 0.0, 1.0, 1.0),
+            None,
+            WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT,
+        ) {
+            Ok(hwnd) => match LayeredSurface::new(hwnd, 1, 1, dpi_value) {
+                Ok(surface) => (Some(hwnd), Some(surface)),
+                Err(_) => {
+                    window::destroy(hwnd);
+                    (None, None)
+                }
+            },
+            Err(_) => (None, None),
         };
         let mut status = Self {
             hwnd,
@@ -255,6 +275,8 @@ impl StatusWindow {
             volume_drag: false,
             last_device_poll: Instant::now(),
             moving: false,
+            tooltip_hwnd,
+            tooltip_surface,
             visible: true,
             tracking_leave: false,
             saved,
@@ -412,12 +434,18 @@ impl StatusWindow {
 
     /// 收起。
     pub fn hide(&mut self) {
+        self.hide_tooltip();
         self.visible = false;
         window::hide(self.hwnd);
     }
 
     /// 销毁。
     pub fn destroy(&mut self) {
+        self.hide_tooltip();
+        if let Some(hwnd) = self.tooltip_hwnd.take() {
+            self.tooltip_surface = None;
+            window::destroy(hwnd);
+        }
         unsafe {
             let _ = KillTimer(self.hwnd, TIMER_ID);
         }
@@ -438,6 +466,87 @@ impl StatusWindow {
         }
     }
 
+    /// 隐藏独立托盘提示窗口。
+    fn hide_tooltip(&mut self) {
+        if let Some(hwnd) = self.tooltip_hwnd {
+            window::hide(hwnd);
+        }
+    }
+
+    /// 在状态栏上方绘制漫画气泡提示。
+    fn update_tooltip(&mut self, graphics: &GraphicsContext, settings: &Settings) {
+        let Some(StatusHit::Tray(index)) = self.hover else {
+            self.hide_tooltip();
+            return;
+        };
+        let (Some(icon), Some(cell)) = (
+            self.tray_icons.get(index),
+            self.layout(settings).cells.get(index).copied(),
+        ) else {
+            self.hide_tooltip();
+            return;
+        };
+        let (Some(hwnd), Some(surface), Some(formats)) = (
+            self.tooltip_hwnd,
+            self.tooltip_surface.as_mut(),
+            self.formats.as_ref(),
+        ) else {
+            return;
+        };
+        let text = if icon.tooltip.trim().is_empty() {
+            std::path::Path::new(&icon.exe_path)
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().to_string())
+                .unwrap_or_default()
+        } else {
+            icon.tooltip.clone()
+        };
+        if text.is_empty() {
+            self.hide_tooltip();
+            return;
+        }
+        let width_units: f32 = text
+            .chars()
+            .map(|ch| if ch.is_ascii() { 7.0 } else { 13.0 })
+            .sum();
+        let width = (width_units + 28.0 * self.scale).clamp(90.0 * self.scale, 640.0 * self.scale);
+        let height = 38.0 * self.scale;
+        let status_rect = window::window_rect(self.hwnd);
+        let center_x = status_rect.left + cell.center().x;
+        let work = crate::settings::model::monitor_for(settings).work_area;
+        let x = (center_x - width * 0.5).clamp(work.left + 4.0, work.right - width - 4.0);
+        let mut y = status_rect.top - height - 8.0 * self.scale;
+        if y < work.top + 4.0 {
+            y = status_rect.bottom + 8.0 * self.scale;
+        }
+        let rect = Rect::from_xywh(x, y, width, height);
+        let local = Rect::from_xywh(0.0, 0.0, width, height);
+        window::set_window_rect(hwnd, rect);
+        let _ = surface.resize(width as u32, height as u32, self.dpi);
+        if surface.begin_frame().is_err() {
+            return;
+        }
+        let painter = Painter::new(surface.target(), graphics.dwrite());
+        painter.fill_rounded(local, 12.0 * self.scale, Color::rgb(255, 255, 255));
+        painter.stroke_rounded(local, 12.0 * self.scale, Color::rgb(20, 22, 28), 1.5 * self.scale);
+        painter.fill_triangle(
+            Point::new(local.center().x - 7.0 * self.scale, local.bottom - 1.0),
+            Point::new(local.center().x + 7.0 * self.scale, local.bottom - 1.0),
+            Point::new(local.center().x, local.bottom + 9.0 * self.scale),
+            Color::rgb(255, 255, 255),
+        );
+        painter.text_clipped(
+            &text,
+            &formats.small,
+            local.inset(10.0 * self.scale, 2.0 * self.scale),
+            Color::rgb(20, 22, 28),
+            TextAlign::Center,
+        );
+        let _ = surface.end_frame();
+        window::set_topmost(hwnd, true);
+        window::show_no_activate(hwnd);
+    }
+
     /// 鼠标移动。
     pub fn on_mouse_move(
         &mut self,
@@ -455,6 +564,7 @@ impl StatusWindow {
         let hit = self.hit(settings, Point::new(x as f32, y as f32));
         if self.hover != Some(hit) {
             self.hover = Some(hit);
+            self.update_tooltip(graphics, settings);
             self.render(graphics, settings);
         }
         self.track_mouse_leave();
@@ -479,6 +589,7 @@ impl StatusWindow {
     /// 鼠标离开。
     pub fn on_mouse_leave(&mut self, graphics: &GraphicsContext, settings: &Settings) {
         self.tracking_leave = false;
+        self.hide_tooltip();
         if self.hover.is_some() {
             self.hover = None;
             self.render(graphics, settings);
@@ -512,6 +623,7 @@ impl StatusWindow {
         y: i32,
     ) {
         crate::platform::window::raise_normal(self.hwnd);
+        self.hide_tooltip();
         if self.volume_drag {
             self.volume_drag = false;
             crate::platform::window::release_mouse();
@@ -528,6 +640,9 @@ impl StatusWindow {
         match self.hit(settings, Point::new(x as f32, y as f32)) {
             StatusHit::Chevron => {
                 self.tray_open = !self.tray_open;
+                if !self.tray_open {
+                    self.hide_tooltip();
+                }
                 if self.tray_open {
                     self.hide_deadline = None;
                 } else {
@@ -749,69 +864,6 @@ impl StatusWindow {
                     );
                 }
             }
-            // 漫画气泡提示：固定在托盘上方，不透明，带向下的小尾巴。
-            if let Some(StatusHit::Tray(index)) = self.hover {
-                if let Some(cell) = layout.cells.get(index) {
-                    let bubble_height = 34.0 * scale;
-                    let tooltip = Rect::from_xywh(
-                        0.0,
-                        if cell.top > bubble_height + 8.0 * scale { cell.top - bubble_height - 4.0 * scale } else { 2.0 * scale },
-                        panel.width(),
-                        bubble_height + 4.0 * scale,
-                    );
-                if let Some(icon) = self.tray_icons.get(index) {
-                    let text = if icon.tooltip.trim().is_empty() {
-                        std::path::Path::new(&icon.exe_path)
-                            .file_stem()
-                            .map(|stem| stem.to_string_lossy().to_string())
-                            .unwrap_or_default()
-                    } else {
-                        icon.tooltip.clone()
-                    };
-                    if !text.is_empty() {
-                        let width = (text.chars().count() as f32 * 7.5 * scale + 24.0 * scale)
-                            .clamp(80.0 * scale, panel.width() - 8.0 * scale);
-                        let bubble_height = 34.0 * scale;
-                        let min_left = 4.0 * scale;
-                        let max_left = (panel.width() - width - 4.0 * scale).max(min_left);
-                        let left = (cell.center().x - width * 0.5).clamp(min_left, max_left);
-                        let bubble = Rect::from_xywh(
-                            left,
-                            tooltip.top + 4.0 * scale,
-                            width,
-                            bubble_height,
-                        );
-                        painter.fill_rounded(
-                            bubble,
-                            10.0 * scale,
-                            Color::rgb(255, 255, 255),
-                        );
-                        painter.stroke_rounded(
-                            bubble,
-                            10.0 * scale,
-                            Color::rgb(22, 24, 30),
-                            1.5 * scale,
-                        );
-                        let min_tail = bubble.left + 14.0 * scale;
-                        let max_tail = (bubble.right - 14.0 * scale).max(min_tail);
-                        let tail_x = cell.center().x.clamp(min_tail, max_tail);
-                        painter.fill_triangle(
-                            Point::new(tail_x - 6.0 * scale, bubble.bottom - 1.0),
-                            Point::new(tail_x + 6.0 * scale, bubble.bottom - 1.0),
-                            Point::new(tail_x, bubble.bottom + 9.0 * scale),
-                            Color::rgb(255, 255, 255),
-                        );
-                        painter.text_clipped(
-                            &text,
-                            &formats.small,
-                            bubble.inset(8.0 * scale, 0.0),
-                            Color::rgb(20, 22, 28),
-                            TextAlign::Center,
-                        );
-                    }
-                }
-            }
-            }
         }
         if let Some(panel) = layout.volume_panel {
             painter.fill_rounded(panel, RADIUS * scale, panel_color);
@@ -988,8 +1040,6 @@ impl StatusWindow {
             + rows as f32 * cell
             + (rows.saturating_sub(1)) as f32 * tray_gap;
         let volume_height = if self.volume_open { 58.0 * scale } else { 0.0 };
-        // 气泡直接画在现有托盘面板内，不再为 hover 改变窗口尺寸。
-        let tooltip_height = 0.0;
         let width = if self.tray_open {
             bar_width.max(tray_width)
         } else {
@@ -998,8 +1048,7 @@ impl StatusWindow {
         .max(if self.volume_open { 220.0 * scale } else { 0.0 });
         let height = bar_height
             + if self.tray_open { tray_height } else { 0.0 }
-            + volume_height
-            + tooltip_height;
+            + volume_height;
         let bar = Rect::from_xywh(0.0, height - bar_height, width, bar_height);
 
         let mut layout = Layout {
@@ -1015,7 +1064,6 @@ impl StatusWindow {
             clock: None,
             clock_hit: None,
             tray: None,
-            tooltip: None,
             cells: Vec::new(),
         };
         if self.volume_open {
@@ -1066,11 +1114,8 @@ impl StatusWindow {
                 clock_rect.height(),
             ));
         }
-        if tooltip_height > 0.0 {
-            layout.tooltip = Some(Rect::from_xywh(0.0, 0.0, width, tooltip_height));
-        }
         if self.tray_open {
-            let tray_rect = Rect::from_xywh(0.0, tooltip_height, width, tray_height);
+            let tray_rect = Rect::from_xywh(0.0, 0.0, width, tray_height);
             layout.tray = Some(tray_rect);
             let content_width = columns as f32 * cell + (columns.saturating_sub(1)) as f32 * tray_gap;
             let start_x = (width - content_width) * 0.5;
@@ -1079,7 +1124,7 @@ impl StatusWindow {
                 let row = index / TRAY_COLUMNS;
                 layout.cells.push(Rect::from_xywh(
                     start_x + column as f32 * (cell + tray_gap),
-                    tooltip_height + tray_padding + row as f32 * (cell + tray_gap),
+                    tray_padding + row as f32 * (cell + tray_gap),
                     cell,
                     cell,
                 ));
@@ -1146,6 +1191,7 @@ impl StatusWindow {
             return;
         }
         self.tray_open = false;
+        self.hide_tooltip();
         self.hover = None;
         self.collapsed = true;
         self.hide_deadline = None;
@@ -1434,6 +1480,19 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
