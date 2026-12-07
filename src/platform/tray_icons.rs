@@ -1088,6 +1088,9 @@ pub fn trigger_tray_popup(icon: &TrayIcon, anchor: Point) {
             }
             std::thread::sleep(std::time::Duration::from_millis(140));
             if let Some(popup) = unsafe { find_new_popup(icon_hwnd, pid, &baseline) } {
+                if POPUP_GENERATION.load(Ordering::Relaxed) != generation {
+                    break;
+                }
                 unsafe {
                     let mut rect = windows::Win32::Foundation::RECT::default();
                     if GetWindowRect(popup, &mut rect).is_err() {
@@ -1145,6 +1148,7 @@ unsafe fn find_new_popup(icon: HWND, pid: u32, baseline: &std::collections::Hash
     }
     best.or(fallback).map(|(hwnd, _)| hwnd)
 }
+
 
 
 

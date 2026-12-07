@@ -166,6 +166,7 @@ pub struct StatusWindow {
     tray_open: bool,
     hover: Option<StatusHit>,
     popup_hover_index: Option<usize>,
+    hover_suppressed_until: Option<Instant>,
     ime: ime::ImeState,
     clock: Clock,
     wifi_signal: u8,
@@ -270,6 +271,7 @@ impl StatusWindow {
             tray_open: false,
             hover: None,
             popup_hover_index: None,
+            hover_suppressed_until: None,
             ime,
             clock,
             wifi_signal: 0,
@@ -611,10 +613,16 @@ impl StatusWindow {
         if self.hover != Some(hit) {
             self.hover = Some(hit);
             if entered_tray {
-                if let StatusHit::Tray(index) = hit {
-                    if let Some(icon) = self.tray_icons.get(index) {
-                        let anchor = window::cursor_position();
-                        tray_icons::trigger_tray_popup(icon, anchor);
+                let suppressed = self
+                    .hover_suppressed_until
+                    .map(|until| Instant::now() < until)
+                    .unwrap_or(false);
+                if !suppressed {
+                    if let StatusHit::Tray(index) = hit {
+                        if let Some(icon) = self.tray_icons.get(index) {
+                            let anchor = window::cursor_position();
+                            tray_icons::trigger_tray_popup(icon, anchor);
+                        }
                     }
                 }
             }
@@ -786,6 +794,7 @@ impl StatusWindow {
     /// 右键抬起：对托盘图标弹出程序菜单。
     pub fn on_rbutton_up(&mut self, settings: &Settings, x: i32, y: i32) -> Option<UiEvent> {
         self.dismiss_native_menu();
+        self.hover_suppressed_until = Some(Instant::now() + std::time::Duration::from_secs(3));
         tray_icons::cancel_popup_follow();
         if settings.status_bar.layer == 1 {
              crate::platform::window::raise_normal(self.hwnd);
@@ -1577,6 +1586,7 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
 
 
 
