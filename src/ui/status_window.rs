@@ -141,6 +141,7 @@ struct Layout {
     volume_panel: Option<Rect>,
     volume_slider: Option<Rect>,
     clock: Option<Rect>,
+    clock_hit: Option<Rect>,
     tray: Option<Rect>,
     tooltip: Option<Rect>,
     cells: Vec<Rect>,
@@ -302,9 +303,6 @@ impl StatusWindow {
     ) {
         self.tray_icons = icons;
         self.icon_revision = self.icon_revision.wrapping_add(1);
-        if self.moving {
-            return;
-        }
         if self.tray_open {
             self.place(settings);
         }
@@ -369,9 +367,6 @@ impl StatusWindow {
         }
         let clock = Clock::now();
         let ime = ime::current();
-        if self.moving {
-            return (false, false);
-        }
         let mut repaint = false;
         if clock != self.clock {
             self.clock = clock;
@@ -887,11 +882,13 @@ impl StatusWindow {
                 formats,
                 bluetooth,
                 "\u{E702}",
-                Color::rgb(0, 120, 215),
+                if self.bluetooth_on { Color::rgb(0, 120, 215) } else { dim_color },
             );
         }
         if let Some(clock) = layout.clock {
-            self.draw_button_background(&painter, clock, StatusHit::Clock);
+            if let Some(clock_hit) = layout.clock_hit {
+                self.draw_button_background(&painter, clock_hit, StatusHit::Clock);
+            }
             let time_rect = Rect::from_xywh(
                 clock.left,
                 clock.top + 2.0 * scale,
@@ -961,7 +958,7 @@ impl StatusWindow {
             content += button;
             count += 1;
         }
-        if options.show_bluetooth && self.bluetooth_on {
+        if options.show_bluetooth {
             content += button;
             count += 1;
         }
@@ -1014,6 +1011,7 @@ impl StatusWindow {
             volume_panel: None,
             volume_slider: None,
             clock: None,
+            clock_hit: None,
             tray: None,
             tooltip: None,
             cells: Vec::new(),
@@ -1046,15 +1044,24 @@ impl StatusWindow {
             layout.volume = Some(Rect::from_xywh(x, button_y, button, button));
             x += button + gap;
         }
-        if options.show_bluetooth && self.bluetooth_on {
+        if options.show_bluetooth {
             layout.bluetooth = Some(Rect::from_xywh(x, button_y, button, button));
         }
         if options.show_clock {
-            layout.clock = Some(Rect::from_xywh(
+            let clock_rect = Rect::from_xywh(
                 bar.right - padding - clock_width,
                 bar.top + 3.0 * scale,
                 clock_width,
                 bar_height - 6.0 * scale,
+            );
+            layout.clock = Some(clock_rect);
+            let time_width = self.clock.time_text(settings).chars().count() as f32 * 7.5 * scale;
+            let hit_width = (time_width + 18.0 * scale).min(clock_width);
+            layout.clock_hit = Some(Rect::from_xywh(
+                clock_rect.right - hit_width,
+                clock_rect.top,
+                hit_width,
+                clock_rect.height(),
             ));
         }
         if tooltip_height > 0.0 {
@@ -1112,7 +1119,7 @@ impl StatusWindow {
                 return StatusHit::VolumeSlider;
             }
         }
-        if let Some(clock) = layout.clock {
+        if let Some(clock) = layout.clock_hit {
             if clock.contains(point) {
                 return StatusHit::Clock;
             }
@@ -1425,6 +1432,9 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
+
+
 
 
 
