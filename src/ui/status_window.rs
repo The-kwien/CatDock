@@ -1,4 +1,4 @@
-﻿//! 第二状态栏：托盘、输入法、网络、音量与时间。
+//! 第二状态栏：托盘、输入法、网络、音量与时间。
 //!
 //! 一个可拖动的分层窗口，默认停在工作区右下角；面板样式与 Dock 一致，
 //! 但不绘制倒影。点击箭头展开托盘图标，点击输入法/网络/音量/时间打开对应设置。
@@ -753,8 +753,15 @@ impl StatusWindow {
                 let _ = crate::platform::shell::open_folder("ms-settings:dateandtime");
             }
             StatusHit::Ime => {
-                let _ = ime::toggle_mode();
-                self.ime = ime::current();
+                let old_mode = self.ime.mode;
+                if ime::toggle_mode() {
+                    self.ime = ime::current();
+                    // TSF 输入法（如微软拼音）切换后 ImmGetConversionStatus
+                    // 可能仍返回旧模式，用本地状态保证界面立即变化。
+                    if old_mode.is_some() && self.ime.mode == old_mode {
+                        self.ime.mode = Some(if old_mode == Some('中') { '英' } else { '中' });
+                    }
+                }
                 self.place(settings);
                 self.render(graphics, settings);
             }

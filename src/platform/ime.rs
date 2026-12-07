@@ -1,11 +1,13 @@
-﻿//! 当前输入法与中英文模式。
+//! 当前输入法与中英文模式。
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::Input::Ime::{
     ImmGetContext, ImmGetConversionStatus, ImmGetDescriptionW, ImmReleaseContext,
     ImmSetConversionStatus, IME_CMODE_NATIVE, IME_CONVERSION_MODE, IME_SENTENCE_MODE,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    keybd_event, GetKeyboardLayout, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_SHIFT,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, GUITHREADINFO,
 };
@@ -83,6 +85,19 @@ pub fn current() -> ImeState {
 
 /// 切换当前前台窗口输入法的中/英文模式。
 pub fn toggle_mode() -> bool {
+    let foreground = unsafe { GetForegroundWindow() };
+    let thread = unsafe { GetWindowThreadProcessId(foreground, None) };
+    let layout = unsafe { GetKeyboardLayout(thread) };
+    let language = (layout.0 as usize & 0xFFFF) as u16;
+    // 微软拼音等 TSF 输入法，ImmSetConversionStatus 经常返回成功但实际不切换。
+    // 中文布局用 Shift 切换中/英模式，和用户按 Shift 的行为一致。
+    if matches!(language, 0x0804 | 0x0404 | 0x0C04 | 0x1004) {
+        unsafe {
+            keybd_event(VK_SHIFT.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+            keybd_event(VK_SHIFT.0 as u8, 0, KEYEVENTF_KEYUP, 0);
+        }
+        return true;
+    }
     let mut hwnd = focused_window();
     let mut context = unsafe { ImmGetContext(hwnd) };
     if context.0.is_null() {
@@ -139,6 +154,7 @@ fn short_name(description: &str, language: u16) -> String {
         _ => format!("{language:04X}"),
     }
 }
+
 
 
 
