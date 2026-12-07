@@ -1070,12 +1070,8 @@ pub fn trigger_tray_popup(icon: &TrayIcon, anchor: Point) {
     let _ = notify_hover(icon);
     std::thread::spawn(move || {
         let icon_hwnd = HWND(icon_raw as *mut std::ffi::c_void);
-        let mut positioned = false;
         for _ in 0..16 {
             std::thread::sleep(std::time::Duration::from_millis(140));
-            if positioned {
-                break;
-            }
             if let Some(popup) = unsafe { find_new_popup(icon_hwnd, pid, &baseline) } {
                 unsafe {
                     let mut rect = windows::Win32::Foundation::RECT::default();
@@ -1096,7 +1092,6 @@ pub fn trigger_tray_popup(icon: &TrayIcon, anchor: Point) {
                         0,
                         SWP_NOSIZE | SWP_NOACTIVATE,
                     );
-                    positioned = true;
                 }
             }
         }
@@ -1134,5 +1129,4 @@ unsafe fn find_new_popup(icon: HWND, pid: u32, baseline: &std::collections::Hash
     }
     best.or(fallback).map(|(hwnd, _)| hwnd)
 }
-
 
