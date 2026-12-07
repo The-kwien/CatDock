@@ -704,7 +704,7 @@ impl StatusWindow {
     }
 
     /// 关闭当前打开的原生托盘菜单（WPF 菜单自己处理）。 
-    fn dismiss_native_menu(&mut self) {
+    pub fn dismiss_native_menu(&mut self) {
         if let Some(owner) = self.native_menu_owner.take() {
             let _ = tray_icons::dismiss_native_menu(owner);
         }
@@ -1502,6 +1502,9 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
+
+
 
 
 

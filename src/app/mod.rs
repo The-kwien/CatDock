@@ -13,7 +13,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, GetMessageW, LoadIconW, PostQuitMessage, TranslateMessage, IDI_APPLICATION,
     MSG, WM_ACTIVATE, WM_CHAR, WM_CLOSE, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_KEYDOWN,
     WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_NCHITTEST, WM_RBUTTONDOWN,
-    WM_RBUTTONUP, WM_SETCURSOR, WM_SETTINGCHANGE, WM_TIMER, WM_COPYDATA, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE,
+    WM_RBUTTONUP, WM_NCLBUTTONDOWN, WM_SETCURSOR, WM_SETTINGCHANGE, WM_TIMER, WM_COPYDATA,
+    WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE,
     HTCAPTION, HTTRANSPARENT, KillTimer, MA_NOACTIVATE, SetTimer, WM_MOUSEACTIVATE, WS_EX_TOOLWINDOW,
     WS_POPUP,
 };
@@ -539,6 +540,21 @@ impl App {
         }
 
         match message {
+            WM_NCLBUTTONDOWN => {
+                // 状态栏空白区域返回 HTCAPTION，因此不会走 WM_LBUTTONUP。
+                // 在这里先关闭原生托盘菜单，再让 DefWindowProc 继续拖动。
+                if self
+                    .status
+                    .as_ref()
+                    .map(|status| status.hwnd() == hwnd)
+                    .unwrap_or(false)
+                {
+                    if let Some(status) = self.status.as_mut() {
+                        status.dismiss_native_menu();
+                    }
+                }
+                None
+            }
             WM_ENTERSIZEMOVE => {
                 if self
                     .status
@@ -2361,6 +2377,7 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
 
 
 
