@@ -14,7 +14,7 @@ use windows::Win32::System::Memory::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CopyIcon, CreateIconFromResourceEx, GetClassLongPtrW, GetClassNameW, GetCursorPos, GetWindowRect,
-    GetWindowTextW, LoadImageW, PostMessageW,
+    LoadImageW, PostMessageW,
     EnumWindows, GetWindowThreadProcessId, IsWindowVisible, SetWindowPos, HWND_TOPMOST,
     SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE,
     RegisterWindowMessageW, SendMessageTimeoutW, SendNotifyMessageW, SetForegroundWindow,
@@ -1024,10 +1024,35 @@ pub fn notify_hover(icon: &TrayIcon) -> bool {
 pub fn is_tim_tray(icon: &TrayIcon) -> bool {
     icon.tooltip.to_ascii_lowercase().contains("tim")
         || icon.exe_path.to_ascii_lowercase().contains("tim")
+}/// 捕获当前进程的可见顶层窗口，作为“弹窗出现前”的基线。
+fn visible_windows(pid: u32, icon: HWND) -> Vec<HWND> {
+    struct Collect {
+        pid: u32,
+        icon: HWND,
+        windows: Vec<HWND>,
+    }
+    unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> windows::Win32::Foundation::BOOL {
+        let collect = &mut *(lparam.0 as *mut Collect);
+        let mut owner = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut owner));
+        if owner == collect.pid && hwnd != collect.icon && IsWindowVisible(hwnd).as_bool() {
+            collect.windows.push(hwnd);
+        }
+        windows::Win32::Foundation::BOOL(1)
+    }
+    let mut collect = Collect {
+        pid,
+        icon,
+        windows: Vec::new(),
+    };
+    unsafe {
+        let _ = EnumWindows(Some(callback), LPARAM(&mut collect as *mut Collect as isize));
+    }
+    collect.windows
 }
 
-/// 延迟把 TIM 刚弹出的消息窗口移动到鼠标附近。
-pub fn follow_tim_popup(icon: &TrayIcon, anchor: Point) {
+/// 触发托盘悬停，并延迟把程序新弹出的悬停窗口移动到鼠标附近。
+pub fn trigger_tray_popup(icon: &TrayIcon, anchor: Point) {
     let icon_hwnd = icon.hwnd;
     let icon_raw = icon_hwnd.0 as isize;
     let mut pid = 0u32;
@@ -1037,11 +1062,17 @@ pub fn follow_tim_popup(icon: &TrayIcon, anchor: Point) {
     if pid == 0 {
         return;
     }
+    // 必须在发 hover 之前拍快照，否则新窗口已经被算进基线。
+    let baseline: std::collections::HashSet<isize> = visible_windows(pid, icon_hwnd)
+        .into_iter()
+        .map(|hwnd| hwnd.0 as isize)
+        .collect();
+    let _ = notify_hover(icon);
     std::thread::spawn(move || {
         let icon_hwnd = HWND(icon_raw as *mut std::ffi::c_void);
         for _ in 0..16 {
             std::thread::sleep(std::time::Duration::from_millis(140));
-            if let Some(popup) = find_tim_popup(icon_hwnd, pid) {
+            if let Some(popup) = unsafe { find_new_popup(icon_hwnd, pid, &baseline) } {
                 unsafe {
                     let mut rect = windows::Win32::Foundation::RECT::default();
                     if GetWindowRect(popup, &mut rect).is_err() {
@@ -1049,13 +1080,14 @@ pub fn follow_tim_popup(icon: &TrayIcon, anchor: Point) {
                     }
                     let width = (rect.right - rect.left).max(1);
                     let height = (rect.bottom - rect.top).max(1);
-                    let x = (anchor.x - width as f32 * 0.5).max(0.0);
-                    let y = (anchor.y - height as f32 - 16.0).max(0.0);
+                    let x = anchor.x - width as f32 * 0.5;
+                    // 弹窗中心比鼠标略高一点。
+                    let y = anchor.y - height as f32 * 0.5 - 24.0;
                     let _ = SetWindowPos(
                         popup,
                         HWND_TOPMOST,
-                        x as i32,
-                        y as i32,
+                        x.max(0.0) as i32,
+                        y.max(0.0) as i32,
                         0,
                         0,
                         SWP_NOSIZE | SWP_NOACTIVATE,
@@ -1066,64 +1098,35 @@ pub fn follow_tim_popup(icon: &TrayIcon, anchor: Point) {
     });
 }
 
-/// TIM 消息弹窗：同类窗口里挑选标题为空、尺寸接近 286x168 的可见窗口。
-fn find_tim_popup(icon: HWND, pid: u32) -> Option<HWND> {
-    struct Search {
-        icon: HWND,
-        pid: u32,
-        found: Option<HWND>,
-        best_area: i64,
-    }
-    unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> windows::Win32::Foundation::BOOL {
-        let search = &mut *(lparam.0 as *mut Search);
-        let mut owner = 0u32;
-        GetWindowThreadProcessId(hwnd, Some(&mut owner));
-        if owner != search.pid || hwnd == search.icon {
-            return windows::Win32::Foundation::BOOL(1);
-        }
-        if !IsWindowVisible(hwnd).as_bool() {
-            return windows::Win32::Foundation::BOOL(1);
-        }
+/// 找同进程新出现的可见窗口；没有新窗口时回退到 TIM 的弹窗类。
+unsafe fn find_new_popup(icon: HWND, pid: u32, baseline: &std::collections::HashSet<isize>) -> Option<HWND> {
+    let mut best: Option<(HWND, i64)> = None;
+    let mut fallback: Option<(HWND, i64)> = None;
+    for hwnd in visible_windows(pid, icon) {
+        let raw = hwnd.0 as isize;
+        let is_new = !baseline.contains(&raw);
         let mut class = [0u16; 128];
         let class_len = GetClassNameW(hwnd, &mut class);
         let class = wide::from_wide(&class[..class_len.max(0) as usize]);
-        if !class.contains("TXGuiFoundation") && !class.contains("TXMenuWindow") {
-            return windows::Win32::Foundation::BOOL(1);
-        }
-        let mut title = [0u16; 128];
-        let title_len = GetWindowTextW(hwnd, &mut title);
-        let title = wide::from_wide(&title[..title_len.max(0) as usize]);
-        if !title.is_empty() {
-            return windows::Win32::Foundation::BOOL(1);
-        }
         let mut rect = windows::Win32::Foundation::RECT::default();
         if GetWindowRect(hwnd, &mut rect).is_err() {
-            return windows::Win32::Foundation::BOOL(1);
+            continue;
         }
         let width = rect.right - rect.left;
         let height = rect.bottom - rect.top;
-        if !(180..=520).contains(&width) || !(80..=340).contains(&height) {
-            return windows::Win32::Foundation::BOOL(1);
+        if width < 80 || height < 40 || width > 1200 || height > 900 {
+            continue;
         }
         let area = width as i64 * height as i64;
-        if search.found.is_none() || area < search.best_area {
-            search.found = Some(hwnd);
-            search.best_area = area;
+        if is_new && best.map(|(_, best_area)| area < best_area).unwrap_or(true) {
+            best = Some((hwnd, area));
         }
-        windows::Win32::Foundation::BOOL(1)
+        if class.contains("TXGuiFoundation") || class.contains("TXMenuWindow") {
+            if fallback.map(|(_, fallback_area)| area < fallback_area).unwrap_or(true) {
+                fallback = Some((hwnd, area));
+            }
+        }
     }
-    let mut search = Search {
-        icon,
-        pid,
-        found: None,
-        best_area: i64::MAX,
-    };
-    unsafe {
-        let _ = EnumWindows(
-            Some(callback),
-            LPARAM(&mut search as *mut Search as isize),
-        );
-    }
-    search.found
+    best.or(fallback).map(|(hwnd, _)| hwnd)
 }
 

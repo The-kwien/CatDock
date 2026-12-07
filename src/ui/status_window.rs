@@ -571,11 +571,8 @@ impl StatusWindow {
             self.hover = Some(hit);
             if let StatusHit::Tray(index) = hit {
                 if let Some(icon) = self.tray_icons.get(index) {
-                    if tray_icons::is_tim_tray(icon) {
-                        let anchor = window::cursor_position();
-                        let _ = tray_icons::notify_hover(icon);
-                        tray_icons::follow_tim_popup(icon, anchor);
-                    }
+                    let anchor = window::cursor_position();
+                    tray_icons::trigger_tray_popup(icon, anchor);
                 }
             }
             self.update_tooltip(graphics, settings);
@@ -1511,6 +1508,7 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
 
 
 
