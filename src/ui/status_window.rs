@@ -770,8 +770,9 @@ impl StatusWindow {
                         let width = (text.chars().count() as f32 * 7.5 * scale + 24.0 * scale)
                             .clamp(80.0 * scale, panel.width() - 8.0 * scale);
                         let bubble_height = 34.0 * scale;
-                        let left = (cell.center().x - width * 0.5)
-                            .clamp(4.0 * scale, panel.width() - width - 4.0 * scale);
+                        let min_left = 4.0 * scale;
+                        let max_left = (panel.width() - width - 4.0 * scale).max(min_left);
+                        let left = (cell.center().x - width * 0.5).clamp(min_left, max_left);
                         let bubble = Rect::from_xywh(
                             left,
                             tooltip.top + 4.0 * scale,
@@ -789,10 +790,9 @@ impl StatusWindow {
                             Color::rgb(22, 24, 30),
                             1.5 * scale,
                         );
-                        let tail_x = cell.center().x.clamp(
-                            bubble.left + 14.0 * scale,
-                            bubble.right - 14.0 * scale,
-                        );
+                        let min_tail = bubble.left + 14.0 * scale;
+                        let max_tail = (bubble.right - 14.0 * scale).max(min_tail);
+                        let tail_x = cell.center().x.clamp(min_tail, max_tail);
                         painter.fill_triangle(
                             Point::new(tail_x - 6.0 * scale, bubble.bottom - 1.0),
                             Point::new(tail_x + 6.0 * scale, bubble.bottom - 1.0),
@@ -875,12 +875,10 @@ impl StatusWindow {
         if let Some(network) = layout.network {
             self.draw_button_background(&painter, network, StatusHit::Network);
             self.draw_glyph(&painter, formats, network, "\u{E701}", text_color);
-            draw_level_bars(&painter, network, self.wifi_signal, text_color, scale);
         }
         if let Some(volume) = layout.volume {
             self.draw_button_background(&painter, volume, StatusHit::Volume);
             self.draw_glyph(&painter, formats, volume, "\u{E767}", text_color);
-            draw_level_bars(&painter, volume, self.volume_level, text_color, scale);
         }
         if let Some(bluetooth) = layout.bluetooth {
             self.draw_button_background(&painter, bluetooth, StatusHit::Bluetooth);
@@ -889,7 +887,7 @@ impl StatusWindow {
                 formats,
                 bluetooth,
                 "\u{E702}",
-                if self.bluetooth_on { text_color } else { dim_color },
+                Color::rgb(0, 120, 215),
             );
         }
         if let Some(clock) = layout.clock {
@@ -963,7 +961,7 @@ impl StatusWindow {
             content += button;
             count += 1;
         }
-        if options.show_bluetooth {
+        if options.show_bluetooth && self.bluetooth_on {
             content += button;
             count += 1;
         }
@@ -1048,7 +1046,7 @@ impl StatusWindow {
             layout.volume = Some(Rect::from_xywh(x, button_y, button, button));
             x += button + gap;
         }
-        if options.show_bluetooth {
+        if options.show_bluetooth && self.bluetooth_on {
             layout.bluetooth = Some(Rect::from_xywh(x, button_y, button, button));
         }
         if options.show_clock {
@@ -1427,6 +1425,8 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
+
 
 
 

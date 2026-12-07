@@ -1,4 +1,4 @@
-﻿//! 主 Dock 窗口。
+//! 主 Dock 窗口。
 //!
 //! 负责：
 //! - 创建分层窗口与绘制表面；
@@ -1485,46 +1485,9 @@ impl DockWindow {
             self.active,
             self.slot_count(),
         );
-        // 光标落在“放大后图标的视觉中心”时，把它换算回基础布局中心，
-        // 否则左右两个邻居到光标的距离不相等，会出现一边大一边小。
-        let mut cursor = self.cursor_along();
-        if let Some(value) = cursor {
-            let candidates: Vec<(usize, f32, f32)> = (0..self.slot_count())
-                .filter_map(|index| {
-                    let current = self.geometry.slot(index)?;
-                    let base_slot = base.slot(index)?;
-                    Some((
-                        index,
-                        if self.settings.position.edge.is_horizontal() {
-                            current.center.x
-                        } else {
-                            current.center.y
-                        },
-                        if self.settings.position.edge.is_horizontal() {
-                            base_slot.center.x
-                        } else {
-                            base_slot.center.y
-                        },
-                    ))
-                })
-                .collect();
-            if let Some((_, current_center, base_center)) = candidates
-                .into_iter()
-                .min_by(|a, b| {
-                    (value - a.1)
-                        .abs()
-                        .partial_cmp(&(value - b.1).abs())
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                })
-            {
-                if (value - current_center).abs() < self.model.metrics.icon_size * 0.75 {
-                    cursor = Some(base_center + (value - current_center));
-                }
-            }
-        }
         self.fx_animating = self.fx.step(
             dt,
-            cursor,
+            self.cursor_along(),
             &base,
             self.model.metrics.icon_size,
         );
@@ -1948,6 +1911,7 @@ fn normalize_path(path: &str) -> String {
     let without_trailing = trimmed.trim_end_matches(|ch| ch == '\\' || ch == '/');
     without_trailing.replace('/', "\\").to_ascii_lowercase()
 }
+
 
 
 
