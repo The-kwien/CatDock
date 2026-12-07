@@ -1,6 +1,9 @@
 ﻿//! 应用管理合集窗口。
 
+use std::time::Instant;
+
 use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
 use crate::core::error::AppResult;
 use crate::core::geometry::{Point, Rect, Size};
@@ -62,6 +65,7 @@ pub struct AppManagerWindow {
     scroll: f32,
     hover: Option<Hit>,
     visible: bool,
+    bounce: Option<(usize, Instant)>,
 }
 
 impl AppManagerWindow {
@@ -98,6 +102,7 @@ impl AppManagerWindow {
             scroll: 0.0,
             hover: None,
             visible: false,
+            bounce: None,
         })
     }
 
@@ -129,10 +134,10 @@ impl AppManagerWindow {
     fn layout(&self, settings: &Settings) -> Layout {
         let s = self.scale;
         let panel = Rect::from_xywh(0.0, 0.0, WIDTH * s, HEIGHT * s);
-        let close = Rect::from_xywh((WIDTH - 40.0) * s, 15.0 * s, 26.0 * s, 26.0 * s);
-        let search = Rect::from_xywh(SIDEBAR * s + 20.0 * s, 18.0 * s, (WIDTH - SIDEBAR - 260.0) * s, 38.0 * s);
-        let add = Rect::from_xywh((WIDTH - 220.0) * s, 18.0 * s, 100.0 * s, 38.0 * s);
-        let sort = Rect::from_xywh((WIDTH - 112.0) * s, 18.0 * s, 92.0 * s, 38.0 * s);
+        let close = Rect::from_xywh((WIDTH - 46.0) * s, 15.0 * s, 28.0 * s, 28.0 * s);
+        let search = Rect::from_xywh(SIDEBAR * s + 20.0 * s, 18.0 * s, (WIDTH - SIDEBAR - 280.0) * s, 38.0 * s);
+        let add = Rect::from_xywh((WIDTH - 230.0) * s, 18.0 * s, 92.0 * s, 38.0 * s);
+        let sort = Rect::from_xywh((WIDTH - 130.0) * s, 18.0 * s, 78.0 * s, 38.0 * s);
         let mut collections = Vec::new();
         let mut y = HEADER * s + 8.0 * s;
         for _ in 0..settings.app_manager.collections.len().min(12) {
@@ -234,7 +239,7 @@ impl AppManagerWindow {
         painter.fill_rounded(layout.sort, 9.0*s, Color::rgb(39, 43, 57));
         painter.text("排序", &formats.body, layout.sort, palette.text, TextAlign::Center);
         painter.text("×", &formats.title, layout.close, palette.text, TextAlign::Center);
-        painter.fill_rounded(Rect::from_xywh(0.0, 0.0, SIDEBAR*s, HEIGHT*s), 0.0, Color::rgb(14, 16, 23));
+        painter.fill_rounded(Rect::from_xywh(2.0*s, HEADER*s, (SIDEBAR-4.0)*s, (HEIGHT-HEADER-2.0)*s), 12.0*s, Color::rgb(14, 16, 23));
         painter.line(Point::new(SIDEBAR*s, 0.0), Point::new(SIDEBAR*s, HEIGHT*s), Color::rgb(255,255,255).with_alpha(20), 1.0*s);
         painter.line(Point::new(0.0, HEADER*s), Point::new(WIDTH*s, HEADER*s), Color::rgb(255,255,255).with_alpha(18), 1.0*s);
         for (index, rect) in layout.collections.iter().enumerate() {
@@ -246,10 +251,19 @@ impl AppManagerWindow {
         let content_bottom = layout.content.bottom;
         for (index, rect, icon_rect) in &layout.items {
             if rect.top > content_bottom || rect.bottom < layout.content.top { continue; }
+            if self.hover == Some(Hit::Item(*index)) {
+                painter.fill_rounded(rect.inset(4.0*s, 3.0*s), 10.0*s, Color::rgb(255,255,255).with_alpha(20));
+                painter.stroke_rounded(rect.inset(4.0*s, 3.0*s), 10.0*s, palette.accent.with_alpha(170), 1.2*s);
+            }
             let Some(item) = settings.app_manager.collections.get(self.selected).and_then(|c| c.items.get(*index)) else { continue; };
             let source = item.icon_path();
+            let bounce = self.bounce.as_ref().filter(|(i, at)| *i == *index && at.elapsed() < std::time::Duration::from_millis(220)).map(|(_, at)| {
+                let phase = at.elapsed().as_secs_f32() / 0.22;
+                -(phase * std::f32::consts::PI).sin() * 7.0 * s
+            }).unwrap_or(0.0);
+            let draw_icon = icon_rect.offset(0.0, bounce);
             if let Some(bitmap) = self.icons.bitmap(surface.target(), surface.generation(), &source, item.icon_index, icon_rect.width() as u32) {
-                painter.bitmap(&bitmap, *icon_rect, 1.0);
+                painter.bitmap(&bitmap, draw_icon, 1.0);
             } else {
                 painter.fill_rounded(*icon_rect, 8.0*s, palette.accent.with_alpha(80));
             }
@@ -257,6 +271,16 @@ impl AppManagerWindow {
         }
         let _ = surface.end_frame();
         let _ = self.dpi;
+    }
+
+    pub fn hit_caption(&self, settings: &Settings, point: Point) -> bool {
+        let l = self.layout(settings);
+        point.y < HEADER * self.scale
+            && l.panel.contains(point)
+            && !l.search.contains(point)
+            && !l.add.contains(point)
+            && !l.sort.contains(point)
+            && !l.close.contains(point)
     }
 
     pub fn on_mouse_move(&mut self, graphics: &GraphicsContext, settings: &Settings, x: i32, y: i32) {
@@ -303,12 +327,27 @@ impl AppManagerWindow {
             Hit::NewCollection => return vec![UiEvent::AddAppCollection],
             Hit::Item(index) => {
                 if let Some(item) = settings.app_manager.collections.get_mut(self.selected).and_then(|c| c.items.get_mut(index)) {
+                    self.bounce = Some((index, Instant::now()));
+                    unsafe { SetTimer(self.hwnd, 1, 16, None); }
                     item.launch_count = item.launch_count.saturating_add(1);
                     let event = UiEvent::Launch { target: item.target.clone(), args: item.args.clone(), working_dir: item.working_dir.clone(), run_as_admin: item.run_as_admin, allow_multiple: item.allow_multiple, kind: item.kind, component: None };
                     return vec![UiEvent::SettingsChanged, event];
                 }
             }
             Hit::Background => { self.search_focus = false; }
+        }
+        Vec::new()
+    }
+
+    pub fn on_timer(&mut self, graphics: &GraphicsContext, settings: &Settings) -> Vec<UiEvent> {
+        if let Some((_, at)) = self.bounce {
+            if at.elapsed() < std::time::Duration::from_millis(220) {
+                self.render(graphics, settings);
+            } else {
+                self.bounce = None;
+                unsafe { let _ = KillTimer(self.hwnd, 1); }
+                self.render(graphics, settings);
+            }
         }
         Vec::new()
     }
@@ -320,6 +359,10 @@ impl AppManagerWindow {
         }
     }
 }
+
+
+
+
 
 
 

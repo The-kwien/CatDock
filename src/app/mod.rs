@@ -1,4 +1,4 @@
-//! 应用层：把各个子系统组装成可运行的程序。
+﻿//! 应用层：把各个子系统组装成可运行的程序。
 //!
 //! - [`context`]：保存全局 App 指针，供窗口过程回调；
 //! - [`window_proc`]：唯一的窗口过程函数，把消息转发给 App；
@@ -638,6 +638,20 @@ impl App {
                     }
                     return Some(LRESULT(0));
                 }
+                if self
+                    .app_manager
+                    .as_ref()
+                    .map(|win| win.hwnd() == hwnd)
+                    .unwrap_or(false)
+                {
+                    let events = self
+                        .app_manager
+                        .as_mut()
+                        .map(|win| win.on_timer(&self.graphics, &self.settings))
+                        .unwrap_or_default();
+                    self.handle_events(events);
+                    return Some(LRESULT(0));
+                }
                 if hwnd == self.dock.hwnd() {
                     let events = self.dock.on_timer(&self.graphics);
                     self.handle_events(events);
@@ -886,6 +900,15 @@ impl App {
                         let screen = Point::new(loword(lparam) as f32, hiword(lparam) as f32);
                         let client = window::screen_to_client(hwnd, screen);
                         if win.hit_caption(client) {
+                            return Some(LRESULT(HTCAPTION as isize));
+                        }
+                    }
+                }
+                if let Some(win) = self.app_manager.as_ref() {
+                    if win.hwnd() == hwnd && win.is_visible() {
+                        let screen = Point::new(loword(lparam) as f32, hiword(lparam) as f32);
+                        let client = window::screen_to_client(hwnd, screen);
+                        if win.hit_caption(&self.settings, client) {
                             return Some(LRESULT(HTCAPTION as isize));
                         }
                     }
@@ -2667,6 +2690,8 @@ fn loword(value: LPARAM) -> i16 {
 fn hiword(value: LPARAM) -> i16 {
     ((value.0 >> 16) & 0xFFFF) as u16 as i16
 }
+
+
 
 
 
