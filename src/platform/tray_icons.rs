@@ -13,7 +13,8 @@ use windows::Win32::System::Memory::{
     MapViewOfFile, OpenFileMappingW, UnmapViewOfFile, FILE_MAP_READ,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CopyIcon, CreateIconFromResourceEx, GetClassLongPtrW, GetClassNameW, GetCursorPos, LoadImageW, PostMessageW,
+    CopyIcon, CreateIconFromResourceEx, GetClassLongPtrW, GetClassNameW, GetCursorPos, GetWindowRect,
+    GetWindowTextW, LoadImageW, PostMessageW,
     EnumWindows, GetWindowThreadProcessId, IsWindowVisible, SetWindowPos, HWND_TOPMOST,
     SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE,
     RegisterWindowMessageW, SendMessageTimeoutW, SendNotifyMessageW, SetForegroundWindow,
@@ -25,6 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::platform::icon_bitmap::{destroy_icon, RgbaImage};
 use crate::platform::icon_extract;
 use crate::platform::process;
+use crate::core::geometry::Point;
 use crate::platform::wide;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_ESCAPE,
@@ -991,5 +993,137 @@ pub fn dismiss_native_menu(owner: HWND) -> bool {
         true
     }
 }
+/// 向托盘程序转发一次鼠标悬停消息。
+pub fn notify_hover(icon: &TrayIcon) -> bool {
+    if icon.hwnd.is_invalid() || icon.callback == 0 {
+        return false;
+    }
+    unsafe {
+        let mut point = windows::Win32::Foundation::POINT::default();
+        let _ = GetCursorPos(&mut point);
+        let coords = ((point.x as u32 & 0xFFFF) | ((point.y as u32 & 0xFFFF) << 16)) as isize;
+        let move_ok = PostMessageW(
+            icon.hwnd,
+            icon.callback,
+            WPARAM(icon.uid as usize),
+            LPARAM(0x0200),
+        )
+        .is_ok();
+        let hover_ok = PostMessageW(
+            icon.hwnd,
+            icon.callback,
+            WPARAM(icon.uid as usize),
+            LPARAM(0x02A1),
+        )
+        .is_ok();
+        let _ = coords;
+        move_ok || hover_ok
+    }
+}
+/// 判断一个托盘项是否属于 TIM。
+pub fn is_tim_tray(icon: &TrayIcon) -> bool {
+    icon.tooltip.to_ascii_lowercase().contains("tim")
+        || icon.exe_path.to_ascii_lowercase().contains("tim")
+}
 
+/// 延迟把 TIM 刚弹出的消息窗口移动到鼠标附近。
+pub fn follow_tim_popup(icon: &TrayIcon, anchor: Point) {
+    let icon_hwnd = icon.hwnd;
+    let icon_raw = icon_hwnd.0 as isize;
+    let mut pid = 0u32;
+    unsafe {
+        GetWindowThreadProcessId(icon_hwnd, Some(&mut pid));
+    }
+    if pid == 0 {
+        return;
+    }
+    std::thread::spawn(move || {
+        let icon_hwnd = HWND(icon_raw as *mut std::ffi::c_void);
+        for _ in 0..16 {
+            std::thread::sleep(std::time::Duration::from_millis(140));
+            if let Some(popup) = find_tim_popup(icon_hwnd, pid) {
+                unsafe {
+                    let mut rect = windows::Win32::Foundation::RECT::default();
+                    if GetWindowRect(popup, &mut rect).is_err() {
+                        continue;
+                    }
+                    let width = (rect.right - rect.left).max(1);
+                    let height = (rect.bottom - rect.top).max(1);
+                    let x = (anchor.x - width as f32 * 0.5).max(0.0);
+                    let y = (anchor.y - height as f32 - 16.0).max(0.0);
+                    let _ = SetWindowPos(
+                        popup,
+                        HWND_TOPMOST,
+                        x as i32,
+                        y as i32,
+                        0,
+                        0,
+                        SWP_NOSIZE | SWP_NOACTIVATE,
+                    );
+                }
+            }
+        }
+    });
+}
+
+/// TIM 消息弹窗：同类窗口里挑选标题为空、尺寸接近 286x168 的可见窗口。
+fn find_tim_popup(icon: HWND, pid: u32) -> Option<HWND> {
+    struct Search {
+        icon: HWND,
+        pid: u32,
+        found: Option<HWND>,
+        best_area: i64,
+    }
+    unsafe extern "system" fn callback(hwnd: HWND, lparam: LPARAM) -> windows::Win32::Foundation::BOOL {
+        let search = &mut *(lparam.0 as *mut Search);
+        let mut owner = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut owner));
+        if owner != search.pid || hwnd == search.icon {
+            return windows::Win32::Foundation::BOOL(1);
+        }
+        if !IsWindowVisible(hwnd).as_bool() {
+            return windows::Win32::Foundation::BOOL(1);
+        }
+        let mut class = [0u16; 128];
+        let class_len = GetClassNameW(hwnd, &mut class);
+        let class = wide::from_wide(&class[..class_len.max(0) as usize]);
+        if !class.contains("TXGuiFoundation") && !class.contains("TXMenuWindow") {
+            return windows::Win32::Foundation::BOOL(1);
+        }
+        let mut title = [0u16; 128];
+        let title_len = GetWindowTextW(hwnd, &mut title);
+        let title = wide::from_wide(&title[..title_len.max(0) as usize]);
+        if !title.is_empty() {
+            return windows::Win32::Foundation::BOOL(1);
+        }
+        let mut rect = windows::Win32::Foundation::RECT::default();
+        if GetWindowRect(hwnd, &mut rect).is_err() {
+            return windows::Win32::Foundation::BOOL(1);
+        }
+        let width = rect.right - rect.left;
+        let height = rect.bottom - rect.top;
+        if !(180..=520).contains(&width) || !(80..=340).contains(&height) {
+            return windows::Win32::Foundation::BOOL(1);
+        }
+        let area = width as i64 * height as i64;
+        if search.found.is_none() || area < search.best_area {
+            search.found = Some(hwnd);
+            search.best_area = area;
+        }
+        windows::Win32::Foundation::BOOL(1)
+    }
+    let mut search = Search {
+        icon,
+        pid,
+        found: None,
+        best_area: i64::MAX,
+    };
+    unsafe {
+        let _ = EnumWindows(
+            Some(callback),
+            LPARAM(&mut search as *mut Search as isize),
+        );
+    }
+    search.found
+}
 
