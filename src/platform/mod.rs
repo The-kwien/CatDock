@@ -26,8 +26,10 @@ pub mod taskbar;
 pub mod tray;
 pub mod wide;
 pub mod wifi;
+pub mod volume;
 pub mod window;
 pub mod window_capture;
+
 
 
 

@@ -248,7 +248,7 @@ impl StatusWindow {
             ime,
             clock,
             wifi_signal: 0,
-            volume_level: crate::platform::audio::master_volume(),
+            volume_level: crate::platform::volume::master_volume(),
             bluetooth_on: crate::platform::bluetooth::is_on(),
             volume_open: false,
             volume_drag: false,
@@ -380,7 +380,7 @@ impl StatusWindow {
         if self.last_device_poll.elapsed() >= std::time::Duration::from_secs(8) {
             self.last_device_poll = Instant::now();
             let wifi = crate::platform::wifi::signal_strength();
-            let volume = if self.volume_drag { self.volume_level } else { crate::platform::audio::master_volume() };
+            let volume = if self.volume_drag { self.volume_level } else { crate::platform::volume::master_volume() };
             let bluetooth = crate::platform::bluetooth::is_on();
             if wifi != self.wifi_signal
                 || volume != self.volume_level
@@ -504,7 +504,7 @@ impl StatusWindow {
         if let Some(slider) = self.layout(settings).volume_slider {
             let ratio = ((x as f32 - slider.left) / slider.width()).clamp(0.0, 1.0);
             self.volume_level = (ratio * 100.0).round() as u8;
-            crate::platform::audio::set_master_volume(self.volume_level);
+            crate::platform::volume::set_master_volume(self.volume_level);
         }
     }
 
@@ -558,7 +558,7 @@ impl StatusWindow {
                 if let Some(slider) = self.layout(settings).volume_slider {
                     let ratio = ((x as f32 - slider.left) / slider.width()).clamp(0.0, 1.0);
                     self.volume_level = (ratio * 100.0).round() as u8;
-                    crate::platform::audio::set_master_volume(self.volume_level);
+                    crate::platform::volume::set_master_volume(self.volume_level);
                     self.render(graphics, settings);
                 }
             }
@@ -1427,6 +1427,7 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
 
 
 
