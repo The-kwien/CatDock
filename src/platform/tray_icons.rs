@@ -710,18 +710,6 @@ pub fn invoke(icon: &TrayIcon, right: bool) -> bool {
             let _ = GetCursorPos(&mut point);
             let coordinates = ((point.x as u32 & 0xFFFF)
                 | ((point.y as u32 & 0xFFFF) << 16)) as usize;
-            let _ = PostMessageW(
-                icon.hwnd,
-                icon.callback,
-                WPARAM(icon.uid as usize),
-                LPARAM(WM_RBUTTONDOWN as isize),
-            );
-            let _ = PostMessageW(
-                icon.hwnd,
-                icon.callback,
-                WPARAM(icon.uid as usize),
-                LPARAM(WM_RBUTTONUP as isize),
-            );
             let context_param = if class.contains("Electron_NotifyIconHostWindow")
                 || class.contains("NotifyIcon")
             {
@@ -846,6 +834,7 @@ fn read_dword(key: HKEY, name: &str) -> Option<u32> {
 /// 保持 `REG_BINARY` 被引用（快照图标未来使用）。
 #[allow(dead_code)]
 const _BINARY: REG_VALUE_TYPE = REG_BINARY;
+
 
 
 
