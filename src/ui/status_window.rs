@@ -750,8 +750,15 @@ impl StatusWindow {
                 }
             }
             // 漫画气泡提示：固定在托盘上方，不透明，带向下的小尾巴。
-            if let (Some(tooltip), Some(StatusHit::Tray(index))) = (layout.tooltip, self.hover) {
+            if let Some(StatusHit::Tray(index)) = self.hover {
                 if let Some(cell) = layout.cells.get(index) {
+                    let bubble_height = 34.0 * scale;
+                    let tooltip = Rect::from_xywh(
+                        0.0,
+                        if cell.top > bubble_height + 8.0 * scale { cell.top - bubble_height - 4.0 * scale } else { 2.0 * scale },
+                        panel.width(),
+                        bubble_height + 4.0 * scale,
+                    );
                 if let Some(icon) = self.tray_icons.get(index) {
                     let text = if icon.tooltip.trim().is_empty() {
                         std::path::Path::new(&icon.exe_path)
@@ -981,13 +988,8 @@ impl StatusWindow {
             + rows as f32 * cell
             + (rows.saturating_sub(1)) as f32 * tray_gap;
         let volume_height = if self.volume_open { 58.0 * scale } else { 0.0 };
-        let tooltip_height = if self.tray_open
-            && matches!(self.hover, Some(StatusHit::Tray(_)))
-        {
-            54.0 * scale
-        } else {
-            0.0
-        };
+        // 气泡直接画在现有托盘面板内，不再为 hover 改变窗口尺寸。
+        let tooltip_height = 0.0;
         let width = if self.tray_open {
             bar_width.max(tray_width)
         } else {
@@ -1432,6 +1434,10 @@ fn draw_level_bars(painter: &Painter<'_>, rect: Rect, level: u8, color: Color, s
         );
     }
 }
+
+
+
+
 
 
 
